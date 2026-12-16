@@ -1,0 +1,53 @@
+// Accounts, sign-in sessions, sign-in rate limits, and each person's wallet.
+// The wallet is stored whole and encrypted (AES-256-GCM): see SECURITY.md.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  /// Lower-cased, trimmed.
+  email        String    @unique
+  /// argon2id hash; the password itself is never stored or logged.
+  passwordHash String
+  createdAt    DateTime  @default(now())
+  /// AI features stay off until the person opts in (AI-ready hook; nothing reads it yet).
+  aiConsentAt  DateTime?
+  sessions     Session[]
+  wallet       Wallet?
+}
+
+model Session {
+  /// SHA-256 of the random token in the cookie; the token itself is never stored.
+  id        String   @id
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Wallet {
+  userId     String   @id @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "v<key version>:<iv>:<tag>:<ciphertext>", all base64url.
+  data       String
+  /// Bumped on every save; a save must name the version it read (no silent overwrites from another device).
+  version    Int      @default(1)
+  updatedAt  DateTime @updatedAt
+}
+
+model RateLimit {
+  /// SHA-256 of the limited thing (e.g. "login:ip:…"), so no address or email sits here in plain text.
+  key         String   @id
+  count       Int
+  windowStart DateTime
+}

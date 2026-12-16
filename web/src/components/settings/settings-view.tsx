@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Bell, ChevronDown, Download, FileJson, FileSpreadsheet, Globe2, Map, Palette, Trash2, Wallet } from "lucide-react";
+import { Bell, ChevronDown, Download, FileJson, FileSpreadsheet, Globe2, LogOut, Palette, Trash2, UserPlus, Wallet } from "lucide-react";
 import { usePrefs } from "@/components/providers";
 import { Segmented } from "@/components/map/segmented";
 import { fmtDay } from "@/components/map/format";
@@ -64,7 +63,8 @@ function Settings({ initial }: { initial: Local }) {
   const [announce, setAnnounce] = useState("");
   const [deleted, setDeleted] = useState<number | null>(null);
   const { now, device } = initial;
-  const { ledger: stored, source, update, startFresh, loadSample } = useLedger();
+  const { ledger: stored, source, update, startFresh, loadSample, email, signOut, deleteAccount } = useLedger();
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const ledger = stored!;
   const label = useLabel();
   const [rateText, setRateText] = useState<string | null>(null);
@@ -100,12 +100,17 @@ function Settings({ initial }: { initial: Local }) {
     setAnnounce(t("settings.exported", { file }));
   }
 
-  function wipe() {
+  async function wipe() {
+    setDeleteFailed(false);
+    // The account and its wallet go first, on the server; only then is this device cleared.
+    if (!(await deleteAccount())) {
+      setDeleteFailed(true);
+      return;
+    }
     // Reset live preferences first (their setters write storage), then clear every saved key.
     setTheme("system");
     setCurrency("ALL");
     const count = clearLocalData(localStorage);
-    startFresh();
     setTz(device);
     setNotify(readNotify(null));
     setDeleted(count);
@@ -145,12 +150,13 @@ function Settings({ initial }: { initial: Local }) {
             {t("settings.deleted")}
           </h2>
           <p className="mt-1.5 text-sm text-text-2">{t("settings.deletedBody", { count: deleted })}</p>
-          <Link
-            href="/"
+          {/* The session is gone, so this is a full page load to the sign-up form. */}
+          <a
+            href="/register"
             className={`mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-lime px-5 text-sm font-bold text-on-lime ${press}`}
           >
-            <Map className="size-4" aria-hidden /> {t("settings.backToMap")}
-          </Link>
+            <UserPlus className="size-4" aria-hidden /> {t("settings.newAccount")}
+          </a>
         </section>
       ) : (
         <div className="mt-5 grid gap-4 xl:grid-cols-2 xl:items-start xl:gap-6">
@@ -309,8 +315,30 @@ function Settings({ initial }: { initial: Local }) {
               <ExportButton icon={<FileJson />} title={t("settings.json")} hint={t("settings.jsonHint")} onClick={() => download("json")} />
             </Section>
 
+            {/* Signed in as */}
+            <section aria-labelledby="account-title" className={`${card} p-5 sm:p-6`}>
+              <h2 id="account-title" className="text-base font-bold tracking-[-0.01em]">
+                {t("settings.account")}
+              </h2>
+              <p className="mt-1 text-sm text-text-2">
+                {t("settings.signedInAs")} <span className="break-all font-semibold text-text">{email ?? "…"}</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                className={`mt-4 inline-flex h-10 items-center gap-2 rounded-full bg-surface-2 px-4 text-sm font-bold hover:bg-surface-3 ${press}`}
+              >
+                <LogOut className="size-4" aria-hidden /> {t("settings.signOut")}
+              </button>
+            </section>
+
             {/* Delete */}
-            <DeleteAccount onConfirm={wipe} />
+            <DeleteAccount onConfirm={() => void wipe()} />
+            {deleteFailed && (
+              <p role="alert" className="text-sm font-semibold text-coral">
+                {t("settings.deleteFailed")}
+              </p>
+            )}
           </div>
         </div>
       )}

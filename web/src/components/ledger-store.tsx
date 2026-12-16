@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { TrophyBadge } from "@/components/trophies/badge";
 import { awardTrophies, TROPHIES } from "@/lib/trophies";
@@ -12,9 +13,13 @@ import { toDay } from "@/lib/recurrence";
 import { deserialize, emptyLedger, LEDGER_STORAGE_KEY, serialize, type Source } from "@/lib/store";
 
 interface Store {
-  /** Null until the browser has read the saved data. */
+  /** Null until the wallet has loaded from the server. */
   ledger: Ledger | null;
   source: Source;
+  /** The signed-in account's email, once known. */
+  email: string | null;
+  /** "saving" while a change is on its way to the server; "unsaved" if it couldn't get there yet. */
+  sync: "idle" | "saving" | "unsaved";
   /**
    * Apply a change and save it. `message` shows a toast; with `undo` the toast
    * offers to put the previous ledger back.
@@ -24,9 +29,15 @@ interface Store {
   startFresh: () => void;
   /** Go back to the sample data. */
   loadSample: () => void;
+  signOut: () => Promise<void>;
+  /** Delete the account and everything in it. Resolves false if the server refused. */
+  deleteAccount: () => Promise<boolean>;
 }
 
 const StoreContext = createContext<Store | null>(null);
+
+/** Pages that work without an account; the wallet isn't loaded there. */
+export const AUTH_PATHS = ["/login", "/register"];
 
 /** Today in the person's own calendar, written as a UTC day string. */
 function localToday() {
@@ -34,22 +45,46 @@ function localToday() {
   return toDay(new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())));
 }
 
-function load(): { ledger: Ledger; source: Source } {
-  const today = localToday();
-  const saved = deserialize(localStorage.getItem(LEDGER_STORAGE_KEY), today);
+/** Server text → ledger. Anything earned before trophies were tracked is stamped quietly, without a celebration. */
+function parse(data: string | null): { ledger: Ledger; source: Source } {
+  const saved = deserialize(data, localToday());
   if (!saved) return { ledger: demoLedger(), source: "sample" };
-  // Anything earned before trophies were tracked (or in another tab) is stamped quietly, without a celebration.
   return { ledger: awardTrophies(saved.ledger).ledger, source: saved.source };
+}
+
+/** Same-origin JSON request; the server rejects anything else (CSRF check). */
+function api(path: string, method = "GET", body?: unknown) {
+  return fetch(path, {
+    method,
+    cache: "no-store",
+    credentials: "same-origin",
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+/** The session is gone: clear the cookie and go to sign-in, coming back here afterwards. */
+async function toSignIn() {
+  await api("/api/auth/logout", "POST").catch(() => {});
+  const here = location.pathname + location.search;
+  location.replace(here === "/" ? "/login" : `/login?next=${encodeURIComponent(here)}`);
 }
 
 export function newId() {
   return crypto.randomUUID();
 }
 
+type Snap = { ledger: Ledger; source: Source };
+
 export function LedgerProvider({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
+  const pathname = usePathname();
+  const onAuthPage = AUTH_PATHS.includes(pathname);
   const [state, setState] = useState<{ ledger: Ledger | null; source: Source }>({ ledger: null, source: "sample" });
-  const [toast, setToast] = useState<{ id: number; message: string; undo?: { ledger: Ledger; source: Source } } | null>(null);
+  const [email, setEmail] = useState<string | null>(null);
+  const [sync, setSync] = useState<Store["sync"]>("idle");
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [toast, setToast] = useState<{ id: number; message: string; undo?: Snap } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Trophies unlocked by the last change, shown one at a time.
   const [cheers, setCheers] = useState<string[]>([]);
@@ -59,32 +94,134 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     latest.current = state;
   }, [state]);
 
-  useEffect(() => {
-    // Saved data lives in the browser, so it is read after mount.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setState(load());
-    // Another tab saved a change: pick it up.
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === LEDGER_STORAGE_KEY || e.key === null) setState(load());
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  // Saving: one request at a time, always the newest copy, based on the version last read.
+  const version = useRef<number | null>(null);
+  const pending = useRef<Snap | null>(null);
+  const inFlight = useRef(false);
+  const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [retryTick, setRetryTick] = useState(0);
 
-  const commit = useCallback((ledger: Ledger, source: Source) => {
-    try {
-      localStorage.setItem(LEDGER_STORAGE_KEY, serialize(ledger, source));
-    } catch {
-      // Storage full or blocked: keep working in memory for this visit.
-    }
-    setState({ ledger, source });
-  }, []);
-
-  const show = useCallback((message: string, undo?: { ledger: Ledger; source: Source }) => {
+  const show = useCallback((message: string, undo?: Snap) => {
     clearTimeout(timer.current);
     setToast({ id: Date.now(), message, undo });
     timer.current = setTimeout(() => setToast(null), undo ? 7000 : 4000);
   }, []);
+
+  const flush = useCallback(async (): Promise<void> => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    // Keep sending until nothing newer is waiting.
+    while (pending.current) {
+      const snap = pending.current;
+      pending.current = null;
+      setSync("saving");
+      try {
+        const res = await api("/api/wallet", "PUT", { version: version.current, data: serialize(snap.ledger, snap.source) });
+        if (res.status === 401) {
+          inFlight.current = false;
+          return void toSignIn();
+        }
+        if (res.status === 409) {
+          // Another device saved first: show its copy rather than overwrite it.
+          const body = (await res.json()) as { version: number | null; data: string | null };
+          version.current = body.version;
+          pending.current = null;
+          setState(parse(body.data));
+          show(t("sync.conflict"));
+        } else if (res.ok) {
+          version.current = ((await res.json()) as { version: number }).version;
+        } else {
+          throw new Error(String(res.status));
+        }
+      } catch {
+        // Offline or the server hiccuped: keep the newest copy and try again shortly.
+        pending.current ??= snap;
+        inFlight.current = false;
+        setSync("unsaved");
+        clearTimeout(retry.current);
+        retry.current = setTimeout(() => setRetryTick((n) => n + 1), 5000);
+        return;
+      }
+    }
+    inFlight.current = false;
+    setSync("idle");
+  }, [show, t]);
+  // A failed save asks for another try a few seconds later.
+  useEffect(() => {
+    if (retryTick) void flush();
+  }, [retryTick, flush]);
+
+  const commit = useCallback(
+    (ledger: Ledger, source: Source) => {
+      setState({ ledger, source });
+      pending.current = { ledger, source };
+      void flush();
+    },
+    [flush],
+  );
+
+  const load = useCallback(async () => {
+    setLoadFailed(false);
+    try {
+      const res = await api("/api/wallet");
+      if (res.status === 401) return void toSignIn();
+      if (!res.ok) throw new Error(String(res.status));
+      const body = (await res.json()) as { email: string; version: number | null; data: string | null };
+      setEmail(body.email);
+      version.current = body.version;
+      if (body.data !== null) return setState(parse(body.data));
+
+      // First visit to this account: a wallet kept in this browser before accounts existed moves in.
+      const local = deserialize(localStorage.getItem(LEDGER_STORAGE_KEY), localToday());
+      if (local?.source === "own") {
+        commit(awardTrophies(local.ledger).ledger, "own");
+        localStorage.removeItem(LEDGER_STORAGE_KEY);
+        show(t("sync.moved"));
+      } else {
+        localStorage.removeItem(LEDGER_STORAGE_KEY);
+        setState({ ledger: demoLedger(), source: "sample" });
+      }
+    } catch {
+      setLoadFailed(true);
+    }
+  }, [commit, show, t]);
+
+  useEffect(() => {
+    if (onAuthPage) return;
+    // The wallet lives on the server, so it is read after mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [onAuthPage, load]);
+
+  // Coming back to the tab: pick up changes saved from another device, unless ours are still on the way.
+  useEffect(() => {
+    if (onAuthPage) return;
+    const refresh = async () => {
+      if (document.visibilityState !== "visible" || inFlight.current || pending.current) return;
+      const res = await api("/api/wallet").catch(() => null);
+      if (!res) return;
+      if (res.status === 401) return void toSignIn();
+      if (!res.ok) return;
+      const body = (await res.json()) as { version: number | null; data: string | null };
+      if (body.version !== version.current && !pending.current && !inFlight.current) {
+        version.current = body.version;
+        setState(parse(body.data));
+      }
+    };
+    const online = () => void flush();
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", online);
+    // Leaving with a change not yet saved: let the browser ask first.
+    const leave = (e: BeforeUnloadEvent) => {
+      if (pending.current || inFlight.current) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", leave);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", online);
+      window.removeEventListener("beforeunload", leave);
+    };
+  }, [onAuthPage, flush]);
 
   const update = useCallback<Store["update"]>(
     (change, message, opts) => {
@@ -110,14 +247,43 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     setCheers([]);
     commit(emptyLedger(localToday()), "own");
   }, [commit]);
+
   const loadSample = useCallback(() => {
-    localStorage.removeItem(LEDGER_STORAGE_KEY);
+    pending.current = null;
+    void api("/api/wallet", "DELETE").then((res) => {
+      if (res.ok) version.current = null;
+    });
     setState({ ledger: demoLedger(), source: "sample" });
   }, []);
 
+  const signOut = useCallback(async () => {
+    await api("/api/auth/logout", "POST").catch(() => {});
+    location.replace("/login");
+  }, []);
+
+  const deleteAccount = useCallback(async () => {
+    const res = await api("/api/account", "DELETE").catch(() => null);
+    return !!res?.ok;
+  }, []);
+
   return (
-    <StoreContext.Provider value={{ ...state, update, startFresh, loadSample }}>
+    <StoreContext.Provider value={{ ...state, email, sync, update, startFresh, loadSample, signOut, deleteAccount }}>
       {children}
+      {loadFailed && (
+        <div
+          role="alert"
+          className="fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto flex max-w-md items-center gap-3 rounded-card bg-surface p-4 shadow-card ring-1 ring-line"
+        >
+          <p className="min-w-0 flex-1 text-sm font-semibold">{t("sync.loadFailed")}</p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="h-9 shrink-0 rounded-full bg-lime px-4 text-xs font-bold text-on-lime"
+          >
+            {t("sync.retry")}
+          </button>
+        </div>
+      )}
       <div
         aria-live="polite"
         className="pointer-events-none fixed inset-x-3 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+5rem)] z-50 flex flex-col items-center gap-2 lg:bottom-6"

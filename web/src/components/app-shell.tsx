@@ -1,5 +1,6 @@
 "use client";
 
+import { AUTH_PATHS } from "@/components/ledger-store";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
@@ -13,6 +14,9 @@ function isActive(pathname: string, href: string) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { t } = useTranslation();
+
+  // Sign-in pages stand alone, without the app's navigation.
+  if (AUTH_PATHS.includes(pathname)) return <main id="main">{children}</main>;
 
   return (
     <div className="lg:grid lg:grid-cols-[15rem_1fr]">
