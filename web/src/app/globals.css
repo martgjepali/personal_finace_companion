@@ -196,3 +196,9 @@ body {
   from { transform: translateY(24px); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
+
+/* Waiting screen: the hourglass turns over now and then. */
+@keyframes hourglass {
+  0%, 70% { transform: rotate(0deg); }
+  85%, 100% { transform: rotate(180deg); }
+}

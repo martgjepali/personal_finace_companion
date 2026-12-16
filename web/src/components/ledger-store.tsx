@@ -18,6 +18,8 @@ interface Store {
   source: Source;
   /** The signed-in account's email, once known. */
   email: string | null;
+  /** "admin" can open the admin panel. */
+  role: "user" | "admin" | null;
   /** "saving" while a change is on its way to the server; "unsaved" if it couldn't get there yet. */
   sync: "idle" | "saving" | "unsaved";
   /**
@@ -30,14 +32,14 @@ interface Store {
   /** Go back to the sample data. */
   loadSample: () => void;
   signOut: () => Promise<void>;
-  /** Delete the account and everything in it. Resolves false if the server refused. */
-  deleteAccount: () => Promise<boolean>;
+  /** Delete the account and everything in it. "lastAdmin": the only admin can't leave. */
+  deleteAccount: () => Promise<"ok" | "lastAdmin" | "failed">;
 }
 
 const StoreContext = createContext<Store | null>(null);
 
-/** Pages that work without an account; the wallet isn't loaded there. */
-export const AUTH_PATHS = ["/login", "/register"];
+/** Pages that stand outside the app; the wallet isn't loaded there. */
+export const AUTH_PATHS = ["/login", "/register", "/waiting"];
 
 /** Today in the person's own calendar, written as a UTC day string. */
 function localToday() {
@@ -63,6 +65,19 @@ function api(path: string, method = "GET", body?: unknown) {
   });
 }
 
+/** The server answered: signed out (go and sign in) or not let in yet (go and wait). True if we're leaving. */
+function leaveIfLockedOut(res: Response): boolean {
+  if (res.status === 401) {
+    void toSignIn();
+    return true;
+  }
+  if (res.status === 403) {
+    location.replace("/waiting");
+    return true;
+  }
+  return false;
+}
+
 /** The session is gone: clear the cookie and go to sign-in, coming back here afterwards. */
 async function toSignIn() {
   await api("/api/auth/logout", "POST").catch(() => {});
@@ -82,6 +97,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   const onAuthPage = AUTH_PATHS.includes(pathname);
   const [state, setState] = useState<{ ledger: Ledger | null; source: Source }>({ ledger: null, source: "sample" });
   const [email, setEmail] = useState<string | null>(null);
+  const [role, setRole] = useState<Store["role"]>(null);
   const [sync, setSync] = useState<Store["sync"]>("idle");
   const [loadFailed, setLoadFailed] = useState(false);
   const [toast, setToast] = useState<{ id: number; message: string; undo?: Snap } | null>(null);
@@ -117,9 +133,9 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       setSync("saving");
       try {
         const res = await api("/api/wallet", "PUT", { version: version.current, data: serialize(snap.ledger, snap.source) });
-        if (res.status === 401) {
+        if (leaveIfLockedOut(res)) {
           inFlight.current = false;
-          return void toSignIn();
+          return;
         }
         if (res.status === 409) {
           // Another device saved first: show its copy rather than overwrite it.
@@ -164,10 +180,11 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     setLoadFailed(false);
     try {
       const res = await api("/api/wallet");
-      if (res.status === 401) return void toSignIn();
+      if (leaveIfLockedOut(res)) return;
       if (!res.ok) throw new Error(String(res.status));
-      const body = (await res.json()) as { email: string; version: number | null; data: string | null };
+      const body = (await res.json()) as { email: string; role: Store["role"]; version: number | null; data: string | null };
       setEmail(body.email);
+      setRole(body.role);
       version.current = body.version;
       if (body.data !== null) return setState(parse(body.data));
 
@@ -200,7 +217,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       if (document.visibilityState !== "visible" || inFlight.current || pending.current) return;
       const res = await api("/api/wallet").catch(() => null);
       if (!res) return;
-      if (res.status === 401) return void toSignIn();
+      if (leaveIfLockedOut(res)) return;
       if (!res.ok) return;
       const body = (await res.json()) as { version: number | null; data: string | null };
       if (body.version !== version.current && !pending.current && !inFlight.current) {
@@ -263,11 +280,12 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAccount = useCallback(async () => {
     const res = await api("/api/account", "DELETE").catch(() => null);
-    return !!res?.ok;
+    if (res?.ok) return "ok" as const;
+    return res?.status === 409 ? ("lastAdmin" as const) : ("failed" as const);
   }, []);
 
   return (
-    <StoreContext.Provider value={{ ...state, email, sync, update, startFresh, loadSample, signOut, deleteAccount }}>
+    <StoreContext.Provider value={{ ...state, email, role, sync, update, startFresh, loadSample, signOut, deleteAccount }}>
       {children}
       {loadFailed && (
         <div

@@ -2,7 +2,21 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Bell, ChevronDown, Download, FileJson, FileSpreadsheet, Globe2, LogOut, Palette, Trash2, UserPlus, Wallet } from "lucide-react";
+import Link from "next/link";
+import {
+  Bell,
+  ChevronDown,
+  Download,
+  FileJson,
+  FileSpreadsheet,
+  Globe2,
+  LogOut,
+  Palette,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+  Wallet,
+} from "lucide-react";
 import { usePrefs } from "@/components/providers";
 import { Segmented } from "@/components/map/segmented";
 import { fmtDay } from "@/components/map/format";
@@ -63,8 +77,8 @@ function Settings({ initial }: { initial: Local }) {
   const [announce, setAnnounce] = useState("");
   const [deleted, setDeleted] = useState<number | null>(null);
   const { now, device } = initial;
-  const { ledger: stored, source, update, startFresh, loadSample, email, signOut, deleteAccount } = useLedger();
-  const [deleteFailed, setDeleteFailed] = useState(false);
+  const { ledger: stored, source, update, startFresh, loadSample, email, role, signOut, deleteAccount } = useLedger();
+  const [deleteFailed, setDeleteFailed] = useState<"lastAdmin" | "failed" | null>(null);
   const ledger = stored!;
   const label = useLabel();
   const [rateText, setRateText] = useState<string | null>(null);
@@ -101,10 +115,11 @@ function Settings({ initial }: { initial: Local }) {
   }
 
   async function wipe() {
-    setDeleteFailed(false);
+    setDeleteFailed(null);
     // The account and its wallet go first, on the server; only then is this device cleared.
-    if (!(await deleteAccount())) {
-      setDeleteFailed(true);
+    const result = await deleteAccount();
+    if (result !== "ok") {
+      setDeleteFailed(result);
       return;
     }
     // Reset live preferences first (their setters write storage), then clear every saved key.
@@ -323,20 +338,30 @@ function Settings({ initial }: { initial: Local }) {
               <p className="mt-1 text-sm text-text-2">
                 {t("settings.signedInAs")} <span className="break-all font-semibold text-text">{email ?? "…"}</span>
               </p>
-              <button
-                type="button"
-                onClick={() => void signOut()}
-                className={`mt-4 inline-flex h-10 items-center gap-2 rounded-full bg-surface-2 px-4 text-sm font-bold hover:bg-surface-3 ${press}`}
-              >
-                <LogOut className="size-4" aria-hidden /> {t("settings.signOut")}
-              </button>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  className={`inline-flex h-10 items-center gap-2 rounded-full bg-surface-2 px-4 text-sm font-bold hover:bg-surface-3 ${press}`}
+                >
+                  <LogOut className="size-4" aria-hidden /> {t("settings.signOut")}
+                </button>
+                {role === "admin" && (
+                  <Link
+                    href="/admin"
+                    className={`inline-flex h-10 items-center gap-2 rounded-full bg-surface-2 px-4 text-sm font-bold hover:bg-surface-3 ${press}`}
+                  >
+                    <ShieldCheck className="size-4 text-peri" aria-hidden /> {t("nav.admin")}
+                  </Link>
+                )}
+              </div>
             </section>
 
             {/* Delete */}
             <DeleteAccount onConfirm={() => void wipe()} />
             {deleteFailed && (
               <p role="alert" className="text-sm font-semibold text-coral">
-                {t("settings.deleteFailed")}
+                {t(deleteFailed === "lastAdmin" ? "settings.lastAdmin" : "settings.deleteFailed")}
               </p>
             )}
           </div>

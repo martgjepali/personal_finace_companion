@@ -3,23 +3,21 @@ import { decrypt, encrypt } from "@/server/crypto";
 import { db } from "@/server/db";
 import { log } from "@/server/log";
 import { fail, ok, readJson, sameOrigin } from "@/server/request";
-import { currentUserId } from "@/server/session";
+import { approvedUser } from "@/server/session";
 import { sanitizeWallet } from "@/server/wallet";
 
-// Every query below is scoped to the signed-in user's id.
+// Every query below is scoped to the signed-in, approved user's id.
 
 /** The wallet (decrypted for its owner) and the version to send back with the next save. */
 export async function GET() {
-  const userId = await currentUserId();
-  if (!userId) return fail(401, "signedOut");
-  const [user, wallet] = await Promise.all([
-    db.user.findUnique({ where: { id: userId }, select: { email: true } }),
-    db.wallet.findUnique({ where: { userId } }),
-  ]);
-  if (!user) return fail(401, "signedOut");
-  if (!wallet) return ok({ email: user.email, version: null, data: null });
+  const { user, error } = await approvedUser();
+  if (error) return error;
+  const userId = user.id;
+  const wallet = await db.wallet.findUnique({ where: { userId } });
+  const who = { email: user.email, role: user.role };
+  if (!wallet) return ok({ ...who, version: null, data: null });
   try {
-    return ok({ email: user.email, version: wallet.version, data: decrypt(wallet.data, userId) });
+    return ok({ ...who, version: wallet.version, data: decrypt(wallet.data, userId) });
   } catch (e) {
     log.error("wallet.decrypt.failed", { e });
     return fail(500, "server");
@@ -32,8 +30,9 @@ export async function GET() {
  */
 export async function PUT(req: Request) {
   if (!sameOrigin(req)) return fail(403, "origin");
-  const userId = await currentUserId();
-  if (!userId) return fail(401, "signedOut");
+  const { user, error } = await approvedUser();
+  if (error) return error;
+  const userId = user.id;
   const body = await readJson(req, walletPutSchema, 1_100_000);
   if (!body) return fail(400, "invalid");
   const clean = sanitizeWallet(body.data);
@@ -56,8 +55,9 @@ export async function PUT(req: Request) {
 /** Go back to the sample: forget the saved wallet. */
 export async function DELETE(req: Request) {
   if (!sameOrigin(req)) return fail(403, "origin");
-  const userId = await currentUserId();
-  if (!userId) return fail(401, "signedOut");
+  const { user, error } = await approvedUser();
+  if (error) return error;
+  const userId = user.id;
   await db.wallet.deleteMany({ where: { userId } });
   return ok();
 }

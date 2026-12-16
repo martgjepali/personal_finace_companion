@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowRight, Check, Eye, EyeOff, Landmark, Languages, LoaderCircle, Lock, ShieldCheck } from "lucide-react";
-import { usePrefs } from "@/components/providers";
-import { ThemeButton } from "@/components/theme-button";
+import { ArrowRight, Check, Eye, EyeOff, Landmark, LoaderCircle, Lock, ShieldCheck } from "lucide-react";
+import { AuthTopBar } from "@/components/auth/auth-top-bar";
 import { emailSchema, PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth-schema";
 
 const press = "transition-transform duration-150 ease-out active:scale-[0.97]";
@@ -13,7 +12,7 @@ const control =
   "h-12 w-full rounded-xl bg-surface-2 px-3.5 text-[0.95rem] font-semibold outline-none placeholder:font-medium placeholder:text-text-3 focus:ring-2 focus:ring-lime-ink";
 
 type Mode = "login" | "register";
-type ServerError = "wrong" | "taken" | "tooMany" | "invalid" | "network" | "server";
+type ServerError = "wrong" | "taken" | "tooMany" | "invalid" | "disabled" | "network" | "server";
 
 /** Where to go after signing in: only a path on this site, never another site (no open redirects). */
 function nextPath(): string {
@@ -23,7 +22,6 @@ function nextPath(): string {
 
 export function AuthForm({ mode }: { mode: Mode }) {
   const { t } = useTranslation();
-  const { lang, setLang } = usePrefs();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -61,13 +59,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
+      const body = (await res.json().catch(() => ({}))) as { error?: string; status?: string };
       if (res.ok) {
-        // A full load, so the app starts fresh with this account's wallet.
-        location.assign(nextPath());
+        // A full load, so the app starts fresh with this account's wallet. New accounts wait for an admin first.
+        location.assign(body.status === "approved" ? nextPath() : "/waiting");
         return;
       }
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      const code = (["wrong", "taken", "tooMany", "invalid"] as const).find((c) => c === body.error) ?? "server";
+      const code = (["wrong", "taken", "tooMany", "invalid", "disabled"] as const).find((c) => c === body.error) ?? "server";
       setServerError(code);
       if (code === "wrong") setPassword("");
     } catch {
@@ -78,43 +76,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
   return (
     <div className="flex min-h-dvh flex-col px-4 pb-8 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6">
-      {/* Top bar: brand, language, theme */}
-      <div className="mx-auto flex w-full max-w-md items-center justify-between gap-3">
-        <span className="flex items-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-xl bg-lime text-on-lime">
-            <svg
-              viewBox="0 0 24 24"
-              className="size-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2.2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden
-            >
-              <path d="M3 17c3-1 4-6 7-6s3 4 6 4 3-6 5-8" />
-              <circle cx="10" cy="11" r="1.4" fill="currentColor" />
-            </svg>
-          </span>
-          <span className="text-sm font-bold leading-tight">
-            Finance
-            <br />
-            Companion
-          </span>
-        </span>
-        <span className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setLang(lang === "en" ? "sq" : "en")}
-            className={`flex h-10 items-center gap-1 rounded-full bg-surface px-3 text-sm font-bold shadow-card hover:bg-surface-2 ${press}`}
-            aria-label={`${t("lang.label")}: ${lang === "en" ? "Shqip" : "English"}`}
-          >
-            <Languages className="size-4 text-sky" strokeWidth={2} aria-hidden />
-            {lang === "en" ? "SQ" : "EN"}
-          </button>
-          <ThemeButton />
-        </span>
-      </div>
+      <AuthTopBar />
 
       <div className="mx-auto mt-10 w-full max-w-md sm:mt-16">
         <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.03em] sm:text-3xl">

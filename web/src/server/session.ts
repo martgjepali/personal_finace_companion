@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { db } from "./db";
+import { fail } from "./request";
 
 // The cookie holds a random token; the database keeps only its SHA-256, so a leaked
 // database can't be turned into working sessions.
@@ -29,11 +30,16 @@ export async function startSession(userId: string) {
   await setCookie(token, expiresAt);
 }
 
-/** The signed-in user's id, or null. Extends a session that is past half its life. */
-export async function currentUserId(): Promise<string | null> {
+export type Viewer = { id: string; email: string; role: "user" | "admin"; status: "pending" | "approved" | "disabled" };
+
+/** The signed-in person (any status), or null. Extends a session that is past half its life. */
+export async function currentUser(): Promise<Viewer | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token || token.length > 100) return null;
-  const session = await db.session.findUnique({ where: { id: hashToken(token) } });
+  const session = await db.session.findUnique({
+    where: { id: hashToken(token) },
+    include: { user: { select: { id: true, email: true, role: true, status: true } } },
+  });
   if (!session) return null;
   const now = Date.now();
   if (session.expiresAt.getTime() <= now) {
@@ -45,7 +51,26 @@ export async function currentUserId(): Promise<string | null> {
     await db.session.update({ where: { id: session.id }, data: { expiresAt } });
     await setCookie(token, expiresAt);
   }
-  return session.userId;
+  return session.user;
+}
+
+/**
+ * The signed-in, approved person's id: what every wallet query is scoped by.
+ * Returns a ready error response for anyone else (signed out, waiting for approval).
+ */
+export async function approvedUser(): Promise<{ user: Viewer; error?: never } | { user?: never; error: Response }> {
+  const user = await currentUser();
+  if (!user || user.status === "disabled") return { error: fail(401, "signedOut") };
+  if (user.status !== "approved") return { error: fail(403, "pending") };
+  return { user };
+}
+
+/** Same as approvedUser, but only for admins. Anyone else gets a plain 404. */
+export async function adminUser(): Promise<{ user: Viewer; error?: never } | { user?: never; error: Response }> {
+  const res = await approvedUser();
+  if (res.error) return res;
+  if (res.user.role !== "admin") return { error: fail(404, "notFound") };
+  return res;
 }
 
 export async function endSession() {

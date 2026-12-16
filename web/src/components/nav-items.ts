@@ -1,5 +1,14 @@
 import {
-  ArrowDownLeft, ArrowUpRight, FileUp, Landmark, Map, Repeat, Settings, Trophy, TrendingDown,
+  ArrowDownLeft,
+  ArrowUpRight,
+  FileUp,
+  Landmark,
+  Map,
+  Repeat,
+  Settings,
+  ShieldCheck,
+  Trophy,
+  TrendingDown,
   type LucideIcon,
 } from "lucide-react";
 
@@ -9,6 +18,7 @@ export interface NavItem {
   shortKey?: string;
   icon: LucideIcon;
   mobile?: boolean; // shown in the phone tab bar
+  adminOnly?: boolean; // only admins see it (phones reach it from Settings)
 }
 
 export const NAV: NavItem[] = [
@@ -21,4 +31,5 @@ export const NAV: NavItem[] = [
   { href: "/import", key: "import", icon: FileUp },
   { href: "/trophies", key: "trophies", icon: Trophy },
   { href: "/settings", key: "settings", icon: Settings },
+  { href: "/admin", key: "admin", icon: ShieldCheck, adminOnly: true },
 ];

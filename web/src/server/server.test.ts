@@ -4,7 +4,7 @@ import { decrypt, encrypt, needsRotation } from "./crypto";
 import { redact } from "./log";
 import { hashPassword, verifyPassword } from "./password";
 import { sanitizeWallet } from "./wallet";
-import { credentialsSchema, registerSchema, walletPutSchema } from "@/lib/auth-schema";
+import { adminActionSchema, credentialsSchema, registerSchema, userIdSchema, walletPutSchema } from "@/lib/auth-schema";
 import { emptyLedger, serialize } from "@/lib/store";
 
 const k = () => randomBytes(32).toString("base64");
@@ -99,5 +99,15 @@ describe("input validation", () => {
     const clean = JSON.parse(sanitizeWallet(dirty)!);
     expect(clean.data.accounts).toEqual([]);
     expect(clean.data.flows).toEqual([]);
+  });
+});
+
+describe("admin input", () => {
+  it("accepts only the known actions and real user ids", () => {
+    expect(adminActionSchema.safeParse({ action: "approve" }).success).toBe(true);
+    expect(adminActionSchema.safeParse({ action: "makeAdmin" }).success).toBe(false);
+    expect(adminActionSchema.safeParse({ action: "approve", role: "admin" }).data).toEqual({ action: "approve" });
+    expect(userIdSchema.safeParse("00000000-0000-4000-8000-000000000000").success).toBe(true);
+    expect(userIdSchema.safeParse("../../wallet").success).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { AUTH_PATHS } from "@/components/ledger-store";
+import { AUTH_PATHS, useLedger } from "@/components/ledger-store";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
@@ -14,6 +14,7 @@ function isActive(pathname: string, href: string) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { t } = useTranslation();
+  const { role } = useLedger();
 
   // Sign-in pages stand alone, without the app's navigation.
   if (AUTH_PATHS.includes(pathname)) return <main id="main">{children}</main>;
@@ -24,15 +25,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="sticky top-0 hidden h-dvh flex-col gap-8 px-4 py-7 lg:flex">
         <Link href="/" className="flex items-center gap-2.5 px-3" aria-label={t("nav.map")}>
           <span className="grid size-9 place-items-center rounded-xl bg-lime text-on-lime">
-            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <svg
+              viewBox="0 0 24 24"
+              className="size-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
               <path d="M3 17c3-1 4-6 7-6s3 4 6 4 3-6 5-8" />
               <circle cx="10" cy="11" r="1.4" fill="currentColor" />
             </svg>
           </span>
-          <span className="text-[0.95rem] font-bold leading-tight tracking-tight">Finance<br />Companion</span>
+          <span className="text-[0.95rem] font-bold leading-tight tracking-tight">
+            Finance
+            <br />
+            Companion
+          </span>
         </Link>
         <nav aria-label={t("nav.main")} className="flex flex-col gap-1">
-          {NAV.map((item) => {
+          {NAV.filter((n) => !n.adminOnly || role === "admin").map((item) => {
             const active = isActive(pathname, item.href);
             const Icon = item.icon;
             return (
@@ -44,9 +58,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   active ? "text-on-lime" : "text-text-2 hover:bg-surface-2 hover:text-text"
                 }`}
               >
-                {active && (
-                  <motion.span layoutId="rail-active" className="absolute inset-0 rounded-full bg-lime" aria-hidden />
-                )}
+                {active && <motion.span layoutId="rail-active" className="absolute inset-0 rounded-full bg-lime" aria-hidden />}
                 <Icon className="relative size-[1.15rem]" strokeWidth={1.9} aria-hidden />
                 <span className="relative">{t(`nav.${item.key}`)}</span>
               </Link>
@@ -75,9 +87,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     active ? "text-on-lime" : "text-text-2 active:text-text"
                   }`}
                 >
-                  {active && (
-                    <motion.span layoutId="tab-active" className="absolute inset-0 rounded-full bg-lime" aria-hidden />
-                  )}
+                  {active && <motion.span layoutId="tab-active" className="absolute inset-0 rounded-full bg-lime" aria-hidden />}
                   <Icon className="relative size-5" strokeWidth={1.9} aria-hidden />
                   <span className="relative max-w-full truncate px-1">{t(`nav.${item.shortKey ?? item.key}`)}</span>
                 </Link>

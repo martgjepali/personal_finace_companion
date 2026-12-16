@@ -21,3 +21,7 @@ export const walletPutSchema = z.object({
   version: z.number().int().positive().nullable(),
   data: z.string().max(1_000_000),
 });
+
+/** What an admin can do to someone else's account. */
+export const adminActionSchema = z.object({ action: z.enum(["approve", "disable", "enable"]) });
+export const userIdSchema = z.uuid();

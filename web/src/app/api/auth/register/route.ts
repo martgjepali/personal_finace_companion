@@ -18,12 +18,13 @@ export async function POST(req: Request) {
   if (exists) return fail(409, "taken");
   try {
     const user = await db.user.create({
-      data: { email: body.email, passwordHash: await hashPassword(body.password) },
+      data: { email: body.email, passwordHash: await hashPassword(body.password), lastLoginAt: new Date() },
       select: { id: true },
     });
     await startSession(user.id);
     log.info("auth.register");
-    return ok();
+    // New accounts wait for an admin to let them in.
+    return ok({ status: "pending" });
   } catch (e) {
     // Two sign-ups for the same email at once: the unique index wins.
     if ((e as { code?: string }).code === "P2002") return fail(409, "taken");

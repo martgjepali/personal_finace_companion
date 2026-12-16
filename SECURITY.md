@@ -8,6 +8,14 @@ How Personal Finance Companion protects people's accounts and money data, and th
 - A wrong email and a wrong password get the same answer, in about the same time (an unknown email still runs a hash check).
 - Registering with an email that already has an account says so, which reveals that the email is registered. This is accepted for usability; registration is rate-limited to keep it from being used to scan for emails.
 
+## Approval and admins
+- New accounts start as **waiting**. Until an admin lets them in, they can only see the waiting screen, sign out or delete their account; every wallet route answers 403.
+- Admins manage people at `/admin`: let in, decline, turn off, turn back on, remove. Turning someone off deletes all their sessions at once; they can't sign in again until turned back on. "Account turned off" is only said after the right password, so it reveals nothing to a guesser.
+- Admin routes check the role on the server for every request and answer 404 to everyone else. Admins can't act on their own account, and the last admin can't delete their account.
+- Admins see emails and dates (joined, last sign-in, last wallet save) only. Wallets stay encrypted per person; there is no admin route that reads them.
+- To make someone an admin, run this against the database (there is deliberately no button for it):
+  `UPDATE "User" SET role = 'admin', status = 'approved', "approvedAt" = now() WHERE email = 'person@example.com';`
+
 ## Sessions
 - A random 256-bit token in an **HTTP-only, Secure (in production), SameSite=Lax** cookie, valid 30 days and renewed when past half its life.
 - The database stores only the token's SHA-256, so a database leak can't be used to sign in.
