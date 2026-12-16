@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Minus, Plus, Scale, Settings, Trophy } from "lucide-react";
-import { EntryEditor, FlowEditor } from "@/components/editor/editors";
+import { AccountEditor, EntryEditor, FlowEditor } from "@/components/editor/editors";
 import { usePrefs } from "@/components/providers";
 import { useLabel, useLedger } from "@/components/ledger-store";
 import { SampleNote } from "@/components/sample-note";
@@ -67,7 +67,7 @@ function useWelcomeBack(today: string) {
   return back;
 }
 
-type Editor = { type: "income"; sourceId?: string } | { type: "expense" } | null;
+type Editor = { type: "income"; sourceId?: string } | { type: "expense" } | { type: "account" } | null;
 
 function MapView({ base }: { base: Ledger }) {
   const { t } = useTranslation();
@@ -118,6 +118,7 @@ function MapView({ base }: { base: Ledger }) {
     <div className="mx-auto w-full max-w-[78rem] px-4 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-6 lg:px-8 lg:pt-8">
       {editor?.type === "income" && <EntryEditor sourceId={editor.sourceId} onClose={() => setEditor(null)} />}
       {editor?.type === "expense" && <FlowEditor kind="expense" defaultRepeat="once" onClose={() => setEditor(null)} />}
+      {editor?.type === "account" && <AccountEditor onClose={() => setEditor(null)} />}
 
       {/* Header: who and when; the only shortcuts are trophies and settings. */}
       <header className="flex items-start justify-between gap-3">
@@ -156,24 +157,11 @@ function MapView({ base }: { base: Ledger }) {
       <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1fr)_23rem] xl:gap-6">
         <div className="contents xl:grid xl:min-w-0 xl:content-start xl:gap-4">
           {/* 1. Money now, and the two things people do most */}
-          <section aria-labelledby="cash-title" className={`${card} order-1 p-5 sm:p-6`}>
-            <h2 id="cash-title" className="text-sm font-semibold text-text-2">
-              {t("home.cashTitle")}
-            </h2>
-            <p className="num mt-2 flex items-baseline font-bold tracking-[-0.04em]" aria-live="polite">
-              <span className={`text-[2.6rem] leading-none sm:text-5xl ${cash.minor < 0 ? "text-coral" : ""}`}>
-                {parts.sign}
-                {parts.prefix}
-                {parts.whole}
-              </span>
-              {parts.fraction && <span className="text-2xl text-text-3 sm:text-3xl">{parts.fraction}</span>}
-              {parts.suffix && <span className="ml-1.5 text-2xl text-text-3 sm:text-3xl">{parts.suffix}</span>}
-            </p>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <Link href="/accounts" className="inline-flex items-center gap-0.5 text-sm font-semibold text-text-2 hover:text-text">
-                {t("home.inAccounts", { count: ledger.accounts.length })}
-                <ChevronRight className="size-4" aria-hidden />
-              </Link>
+          <section aria-labelledby="cash-title" className={`${card} order-1 min-w-0 p-5 sm:p-6`}>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <h2 id="cash-title" className="text-sm font-semibold text-text-2">
+                {t("home.cashTitle")}
+              </h2>
               <span className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-text-3">{t("home.showIn")}</span>
                 <Segmented
@@ -187,6 +175,58 @@ function MapView({ base }: { base: Ledger }) {
                   ]}
                 />
               </span>
+            </div>
+            <p className="num mt-2 flex items-baseline font-bold tracking-[-0.04em]" aria-live="polite">
+              <span className={`text-[2.6rem] leading-none sm:text-5xl ${cash.minor < 0 ? "text-coral" : ""}`}>
+                {parts.sign}
+                {parts.prefix}
+                {parts.whole}
+              </span>
+              {parts.fraction && <span className="text-2xl text-text-3 sm:text-3xl">{parts.fraction}</span>}
+              {parts.suffix && <span className="ml-1.5 text-2xl text-text-3 sm:text-3xl">{parts.suffix}</span>}
+            </p>
+
+            {/* Where the money sits: every account at a glance, and the way to add one. */}
+            <div className="mt-5">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-xs font-bold text-text-3">{t("home.yourAccounts", { count: ledger.accounts.length })}</h3>
+                <button
+                  type="button"
+                  onClick={() => setEditor({ type: "account" })}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-full bg-lime px-3.5 text-xs font-bold text-on-lime ${press}`}
+                >
+                  <Plus className="size-3.5" strokeWidth={2.8} aria-hidden />
+                  {t("home.addAccount")}
+                </button>
+              </div>
+              <ul className="-mx-5 mt-2 flex snap-x gap-2.5 overflow-x-auto px-5 pb-1 sm:mx-0 sm:grid sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] sm:overflow-visible sm:px-0">
+                {ledger.accounts.map((a) => (
+                  <li key={a.id} className="w-40 shrink-0 snap-start sm:w-auto">
+                    <Link
+                      href="/accounts"
+                      className={`flex h-full flex-col gap-2 rounded-2xl bg-surface-2 p-3.5 hover:bg-surface-3 ${press}`}
+                    >
+                      <IconDot icon={a.icon} hue={a.hue} size="sm" />
+                      <span className="truncate text-xs font-bold text-text-2">{label(a.name)}</span>
+                      <span className="num -mt-1 truncate text-[0.95rem] font-bold tracking-[-0.02em]">{formatMoney(a.balance, lang)}</span>
+                    </Link>
+                  </li>
+                ))}
+                {ledger.accounts.length === 0 && (
+                  <li className="w-40 shrink-0 snap-start sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={() => setEditor({ type: "account" })}
+                      className={`flex h-full min-h-[6.5rem] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-lime-ink/40 p-3.5 text-sm font-bold text-lime-ink hover:border-lime-ink hover:bg-lime/10 ${press}`}
+                    >
+                      <span className="grid size-8 place-items-center rounded-full bg-lime text-on-lime" aria-hidden>
+                        <Plus className="size-4" strokeWidth={2.6} />
+                      </span>
+                      {t("home.addAccount")}
+                    </button>
+                  </li>
+                )}
+              </ul>
             </div>
 
             <div className="mt-5 grid grid-cols-2 gap-2.5">

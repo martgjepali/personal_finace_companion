@@ -15,7 +15,8 @@ export const resources = {
       welcomeBack: "Welcome back. Everything is where you left it.",
       home: {
         cashTitle: "Money you have now",
-        inAccounts_one: "In {{count}} account", inAccounts_other: "In {{count}} accounts",
+        yourAccounts_one: "Your account", yourAccounts_other: "Your {{count}} accounts", yourAccounts_zero: "Your accounts",
+        addAccount: "Add account",
         countedNote: "Your last count, plus what you've logged since.",
         showIn: "Show amounts in",
         lek: "Lek",
@@ -554,7 +555,8 @@ export const resources = {
       welcomeBack: "Mirë se u ktheve. Gjithçka është aty ku e le.",
       home: {
         cashTitle: "Paratë që ke tani",
-        inAccounts_one: "Në {{count}} llogari", inAccounts_other: "Në {{count}} llogari",
+        yourAccounts_one: "Llogaria jote", yourAccounts_other: "Llogaritë e tua ({{count}})", yourAccounts_zero: "Llogaritë e tua",
+        addAccount: "Shto llogari",
         countedNote: "Numërimi yt i fundit, plus ato që ke shënuar që atëherë.",
         showIn: "Shfaq shumat në",
         lek: "Lekë",
