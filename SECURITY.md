@@ -62,3 +62,9 @@ Language, currency, theme, time zone and reminder preferences stay in the browse
 
 ## Reporting a problem
 Please report security issues privately to the repository owner rather than opening a public issue.
+
+## AI assistant (future paid feature)
+
+- Nothing calls an AI today. `AI_ENABLED` is off unless set to exactly `"true"`, and the only provider is `NullProvider`, which answers "not enabled".
+- Any future provider receives only `aiContext()` (`src/lib/ai/context.ts`): rounded totals by category, with no names, account or lender labels, notes, links, ids or exact dates. A unit test enforces this.
+- A person's data is used only after they consent (`User.aiConsentAt`). `User.aiInterestAt` just records "tell me when it launches"; the admin panel shows the count.

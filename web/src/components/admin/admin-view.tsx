@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, LoaderCircle, Lock, Search, ShieldCheck, Trash2, UserCheck, UserMinus, UserPlus, UserX } from "lucide-react";
+import { Check, LoaderCircle, Lock, Search, ShieldCheck, Sparkles, Trash2, UserCheck, UserMinus, UserPlus, UserX } from "lucide-react";
 import { usePrefs } from "@/components/providers";
 import { Segmented } from "@/components/map/segmented";
 import { fmtDay } from "@/components/map/format";
@@ -22,6 +22,7 @@ interface Member {
   createdAt: string;
   approvedAt: string | null;
   lastLoginAt: string | null;
+  aiInterestAt: string | null;
   walletSavedAt: string | null;
 }
 type Action = "approve" | "disable" | "enable" | "remove";
@@ -128,6 +129,7 @@ export function AdminView() {
     return c;
   }, [members]);
 
+  const wantAi = (members ?? []).filter((m) => m.aiInterestAt).length;
   const waiting = (members ?? []).filter((m) => m.status === "pending").sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const q = query.trim().toLowerCase();
   const shown = (members ?? []).filter((m) => (filter === "all" || m.status === filter) && (!q || m.email.includes(q)));
@@ -142,6 +144,7 @@ export function AdminView() {
         {members && (
           <p className="num text-sm font-semibold text-text-2">
             {t("admin.summary", { active: counts.approved, pending: counts.pending, disabled: counts.disabled })}
+            {wantAi > 0 && <> · {t("admin.wantAi", { count: wantAi })}</>}
           </p>
         )}
       </header>
@@ -347,6 +350,12 @@ function MemberRow({
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className={`break-all text-sm font-bold ${m.status === "disabled" ? "text-text-2" : ""}`}>{m.email}</span>
           {self && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[0.7rem] font-bold">{t("admin.you")}</span>}
+          {m.aiInterestAt && (
+            <span className="hue-lime icon-dot inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.7rem] font-bold">
+              <Sparkles className="size-3" aria-hidden />
+              {t("admin.wantsAi")}
+            </span>
+          )}
           {m.role === "admin" && (
             <span className="hue-peri icon-dot inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.7rem] font-bold">
               <ShieldCheck className="size-3" aria-hidden />

@@ -20,6 +20,7 @@ export async function GET() {
       createdAt: true,
       approvedAt: true,
       lastLoginAt: true,
+      aiInterestAt: true,
       wallet: { select: { updatedAt: true } },
     },
   });

@@ -25,3 +25,6 @@ export const walletPutSchema = z.object({
 /** What an admin can do to someone else's account. */
 export const adminActionSchema = z.object({ action: z.enum(["approve", "disable", "enable"]) });
 export const userIdSchema = z.uuid();
+
+/** "Tell me when the AI assistant launches", on or off. */
+export const aiInterestSchema = z.object({ interested: z.boolean() });

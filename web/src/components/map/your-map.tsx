@@ -4,7 +4,7 @@ import { TROPHIES, unlockedCount } from "@/lib/trophies";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Minus, Plus, Scale, Settings, Trophy } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Minus, Plus, Scale, Settings, Sparkles, Trophy } from "lucide-react";
 import { AccountEditor, EntryEditor, FlowEditor } from "@/components/editor/editors";
 import { usePrefs } from "@/components/providers";
 import { useLabel, useLedger } from "@/components/ledger-store";
@@ -343,8 +343,26 @@ function MapView({ base }: { base: Ledger }) {
             labelOf={(o) => label(o.flow.label)}
           />
 
+          {/* The AI assistant: a paid add-on, coming later */}
+          <Link href="/assistant" className={`${card} ${press} group order-6 flex items-center gap-4 p-5 hover:bg-surface-2`}>
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-lime text-on-lime" aria-hidden>
+              <Sparkles className="size-5" strokeWidth={2} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="text-sm font-bold">{t("ai.homeTitle")}</span>
+                <span className="rounded-full bg-text px-2 py-0.5 text-[0.65rem] font-bold text-bg">{t("ai.badge")}</span>
+              </span>
+              <span className="mt-0.5 block text-xs leading-snug text-text-2">{t("ai.homeBody")}</span>
+            </span>
+            <ChevronRight
+              className="size-4 shrink-0 text-text-3 transition-transform duration-150 group-hover:translate-x-0.5"
+              aria-label={t("ai.homeCta")}
+            />
+          </Link>
+
           {/* 5. Everything else being tracked */}
-          <section aria-labelledby="track-title" className="order-6">
+          <section aria-labelledby="track-title" className="order-7">
             <h2 id="track-title" className="sr-only">
               {t("home.tracking")}
             </h2>

@@ -19,6 +19,8 @@ model User {
   createdAt    DateTime   @default(now())
   /// AI features stay off until the person opts in (AI-ready hook; nothing reads it yet).
   aiConsentAt  DateTime?
+  /// Asked to hear when the (paid) AI assistant launches.
+  aiInterestAt DateTime?
   /// New accounts wait until an admin approves them; a disabled account can't sign in.
   status       UserStatus @default(pending)
   role         Role       @default(user)
