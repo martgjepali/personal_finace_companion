@@ -29,9 +29,11 @@ export interface BotConfig {
   cushionCurrency: Currency;
   /** Your own instructions, checked before the built-in rules. */
   rules: CustomRule[];
+  /** "ai": Claude reads the question (needs an API key and counts as consent); "rules": keywords only, nothing leaves the app. */
+  engine: "ai" | "rules";
 }
 
-export const DEFAULT_CONFIG: BotConfig = { name: "Penny", cushion: 0, cushionCurrency: "ALL", rules: [] };
+export const DEFAULT_CONFIG: BotConfig = { name: "Penny", cushion: 0, cushionCurrency: "ALL", rules: [], engine: "rules" };
 export const LIMITS = { name: 24, rules: 20, keywords: 8, keyword: 40, reply: 500 } as const;
 
 // ── What comes back ─────────────────────────────────────────────────────────
@@ -64,6 +66,7 @@ export type Intent =
   | "monthEnd"
   | "lowest"
   | "categories"
+  | "ai"
   | "unknown";
 export interface Reply {
   intent: Intent;
@@ -86,7 +89,7 @@ export function normalize(text: string): string {
 }
 
 // Word stems; a stem matches the start of any word ("borxh" matches "borxhet").
-const KEYWORDS: Record<Exclude<Intent, "custom" | "unknown">, string[]> = {
+const KEYWORDS: Record<Exclude<Intent, "custom" | "unknown" | "ai">, string[]> = {
   help: ["help", "what can you", "how do i use", "ndihm", "cfare mund", "si te perdor"],
   status: [
     "status",
@@ -220,8 +223,20 @@ export function detect(question: string, rules: CustomRule[] = []): { intent: In
 const HORIZON = 30;
 
 export function answer(question: string, raw: Ledger, cur: Currency, config: BotConfig = DEFAULT_CONFIG): Reply {
-  const ledger = settle(raw);
   const { intent, rule } = detect(question, config.rules);
+  if (intent === "custom" && rule) return customReply(rule.reply);
+  return answerIntent(intent, raw, cur, config, intent === "afford" ? findAmount(normalize(question), cur) : null);
+}
+
+export const customReply = (text: string): Reply => ({
+  intent: "custom",
+  lines: [{ key: "custom", values: { text } }],
+  next: ["status", "balance"],
+});
+
+/** The built-in answer for a question already understood (by keywords, or by the AI model). */
+export function answerIntent(intent: Intent, raw: Ledger, cur: Currency, config: BotConfig, price: Money | null): Reply {
+  const ledger = settle(raw);
   const cushion = convert(
     money(Math.round(config.cushion * MINOR_PER_MAJOR[config.cushionCurrency]), config.cushionCurrency),
     cur,
@@ -229,8 +244,7 @@ export function answer(question: string, raw: Ledger, cur: Currency, config: Bot
   );
   const empty = ledger.accounts.length === 0 && ledger.flows.length === 0 && ledger.debts.length === 0;
 
-  if (intent === "custom" && rule) return { intent, lines: [{ key: "custom", values: { text: rule.reply } }], next: ["status", "balance"] };
-  if (intent === "help") return help();
+  if (intent === "help" || intent === "custom" || intent === "ai") return help();
   if (intent === "unknown") return { intent, lines: [{ key: "unknown" }], next: ["status", "balance", "afford", "upcoming"] };
   if (empty) return { intent, lines: [{ key: "emptyWallet" }], next: ["help"] };
 
@@ -240,7 +254,7 @@ export function answer(question: string, raw: Ledger, cur: Currency, config: Bot
     case "balance":
       return balance(ledger, cur);
     case "afford":
-      return afford(ledger, cur, cushion, findAmount(normalize(question), cur));
+      return afford(ledger, cur, cushion, price);
     case "month":
       return month(ledger, cur);
     case "upcoming":

@@ -15,7 +15,7 @@ export const resources = {
       welcomeBack: "Welcome back. Everything is where you left it.",
       bot: {
         preview: "Owner preview",
-        previewNote: "Free and rule-based: no AI model yet. It reads your saved wallet and answers with real numbers.",
+        previewNote: "Only you see this. It reads your saved wallet and answers with real numbers, using built-in rules or Claude Haiku (choose in Rules).",
         tabChat: "Chat", tabRules: "Rules", tabMembers: "Members' view",
         sample: "Answering from the sample wallet until you save your own.",
         placeholder: "Ask about your money…",
@@ -25,6 +25,12 @@ export const resources = {
         failed: "I couldn't reach your wallet. Try again.",
         slow: "Too many questions at once. Wait a minute.",
         tryAsking: "Try asking",
+        engineAi: "Answering with Claude Haiku", engineRules: "Answering with built-in rules",
+        notice: {
+          noKey: "AI is on, but no API key is set yet.",
+          aiDown: "The AI didn't answer, so the built-in rules did.",
+          dailyCap: "Daily AI limit reached; built-in rules until tomorrow.",
+        },
         staleNote: "not updated lately", lateNote: "overdue", perMonth: "a month",
         say: {
           hello: "Hi, I'm {{name}}. Here's a quick check of your money:",
@@ -83,6 +89,11 @@ export const resources = {
         },
         rules: {
           title: "Teach your assistant",
+          engine: "Who answers",
+          engineRules: "Built-in rules", engineAi: "AI · Claude Haiku",
+          engineRulesHint: "Free. Understands simple questions by keywords. Nothing leaves the app.",
+          engineAiHint: "Understands questions however you word them and gives short advice. It only sees rounded totals by category, never names, accounts or notes; the app still works out the exact numbers. About $0.40 a month at 20 questions a day.",
+          noKey: "No API key is set on the server yet, so the built-in rules answer for now. Add ANTHROPIC_API_KEY in Vercel's environment settings.",
           body: "Give it a name, the money you always want left over, and your own answers. Saved encrypted, only for you.",
           name: "Assistant name",
           cushion: "Always keep at least",
@@ -675,7 +686,7 @@ export const resources = {
       welcomeBack: "Mirë se u ktheve. Gjithçka është aty ku e le.",
       bot: {
         preview: "Pamje paraprake për pronarin",
-        previewNote: "Falas dhe me rregulla: ende pa model AI. Lexon portofolin tënd të ruajtur dhe përgjigjet me shifra të vërteta.",
+        previewNote: "Këtë e sheh vetëm ti. Lexon portofolin tënd të ruajtur dhe përgjigjet me shifra të vërteta, me rregulla të gatshme ose me Claude Haiku (zgjidh te Rregullat).",
         tabChat: "Bisedë", tabRules: "Rregullat", tabMembers: "Pamja e anëtarëve",
         sample: "Po përgjigjem nga portofoli shembull derisa të ruash tëndin.",
         placeholder: "Pyet për paratë e tua…",
@@ -685,6 +696,12 @@ export const resources = {
         failed: "Nuk arrita te portofoli yt. Provo sërish.",
         slow: "Shumë pyetje njëherësh. Prit një minutë.",
         tryAsking: "Provo të pyesësh",
+        engineAi: "Përgjigjet Claude Haiku", engineRules: "Përgjigjen rregullat e gatshme",
+        notice: {
+          noKey: "AI është ndezur, por ende nuk ka çelës API.",
+          aiDown: "AI nuk u përgjigj, ndaj u përgjigjën rregullat e gatshme.",
+          dailyCap: "U arrit kufiri ditor i AI; rregullat e gatshme deri nesër.",
+        },
         staleNote: "pa përditësuar së fundi", lateNote: "me vonesë", perMonth: "në muaj",
         say: {
           hello: "Përshëndetje, jam {{name}}. Ja një kontroll i shpejtë i parave të tua:",
@@ -743,6 +760,11 @@ export const resources = {
         },
         rules: {
           title: "Mësoje asistentin",
+          engine: "Kush përgjigjet",
+          engineRules: "Rregullat e gatshme", engineAi: "AI · Claude Haiku",
+          engineRulesHint: "Falas. Kupton pyetje të thjeshta sipas fjalëve kyçe. Asgjë nuk del nga aplikacioni.",
+          engineAiHint: "Kupton pyetjet si do t'i shkruash dhe jep këshilla të shkurtra. Sheh vetëm totale të rrumbullakosura sipas kategorisë, kurrë emra, llogari apo shënime; shifrat e sakta i llogarit vetë aplikacioni. Rreth 0,40 $ në muaj me 20 pyetje në ditë.",
+          noKey: "Ende nuk ka çelës API në server, ndaj tani për tani përgjigjen rregullat e gatshme. Shto ANTHROPIC_API_KEY te cilësimet e mjedisit në Vercel.",
           body: "Jepi një emër, shumën që do të të mbetet gjithmonë dhe përgjigjet e tua. Ruhen të enkriptuara, vetëm për ty.",
           name: "Emri i asistentit",
           cushion: "Mbaj gjithmonë të paktën",

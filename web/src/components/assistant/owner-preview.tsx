@@ -20,6 +20,7 @@ const card = "rounded-card bg-surface shadow-card";
 const press = "transition-transform duration-150 ease-out active:scale-[0.97]";
 const ease = [0.16, 1, 0.3, 1] as const;
 
+type Notice = "noKey" | "aiDown" | "dailyCap";
 type Msg =
   { id: number; from: "me"; text: string } | { id: number; from: "bot"; reply: Reply } | { id: number; from: "error"; key: string };
 
@@ -27,8 +28,12 @@ type Msg =
 
 export function OwnerChat() {
   const { t } = useTranslation();
-  const { currency } = usePrefs();
+  const { currency, lang } = usePrefs();
   const { ledger } = useLedger();
+  const [engine, setEngine] = useState<"ai" | "rules" | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  // What the AI model may see of this chat: your questions and its own words, never the app's figures.
+  const history = useRef<{ role: "user" | "assistant"; text: string }[]>([]);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,12 +52,19 @@ export function OwnerChat() {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, today, currency }),
+      body: JSON.stringify({ question, today, currency, lang, history: question === "__hello" ? [] : history.current.slice(-8) }),
     }).catch(() => null);
     const reply = ++seq.current;
     if (res?.ok) {
-      const body = (await res.json()) as { reply: Reply; sample: boolean };
+      const body = (await res.json()) as { reply: Reply; sample: boolean; engine: "ai" | "rules"; notice?: Notice; memo?: string };
       setSample(body.sample);
+      setEngine(body.engine);
+      setNotice(body.notice ?? null);
+      if (show) {
+        history.current.push({ role: "user", text: question.slice(0, 600) });
+        if (body.memo) history.current.push({ role: "assistant", text: body.memo.slice(0, 600) });
+        history.current = history.current.slice(-8);
+      }
       setMsgs((m) => [...m, { id: reply, from: "bot", reply: body.reply }]);
     } else {
       setMsgs((m) => [...m, { id: reply, from: "error", key: res?.status === 429 ? "bot.slow" : "bot.failed" }]);
@@ -89,7 +101,16 @@ export function OwnerChat() {
       aria-label={t("bot.tabChat")}
       className={`${card} mt-4 flex h-[max(24rem,calc(100dvh-19rem))] lg:h-[min(72dvh,46rem)] flex-col overflow-hidden`}
     >
-      {sample && <p className="border-b border-line bg-surface-2 px-5 py-2 text-xs font-semibold text-text-2">{t("bot.sample")}</p>}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-surface-2 px-5 py-2 text-xs font-semibold text-text-2">
+        {engine && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className={`size-2 rounded-full ${engine === "ai" ? "bg-lime-ink" : "bg-text-3"}`} aria-hidden />
+            {t(engine === "ai" ? "bot.engineAi" : "bot.engineRules")}
+          </span>
+        )}
+        {notice && <span className="text-coral">{t(`bot.notice.${notice}`)}</span>}
+        {sample && <span>{t("bot.sample")}</span>}
+      </div>
 
       <div ref={list} className="flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-6" aria-live="polite">
         <AnimatePresence initial={false}>
@@ -224,26 +245,35 @@ function useFormat(currency: Currency) {
 
 // ── Rules ───────────────────────────────────────────────────────────────────
 
-type Draft = { name: string; cushion: string; cushionCurrency: Currency; rules: { keywords: string; reply: string }[] };
+type Draft = {
+  name: string;
+  cushion: string;
+  cushionCurrency: Currency;
+  rules: { keywords: string; reply: string }[];
+  engine: "ai" | "rules";
+};
 type SaveState = "idle" | "saving" | "saved" | "invalid" | "failed";
 
 export function BotRules() {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [state, setState] = useState<SaveState>("idle");
+  const [hasKey, setHasKey] = useState(true);
 
   useEffect(() => {
     let live = true;
     fetch("/api/assistant/config", { cache: "no-store", credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((b: { config: BotConfig } | null) => {
+      .then((b: { config: BotConfig; hasKey: boolean } | null) => {
         if (!live || !b) return;
+        setHasKey(b.hasKey);
         const c = b.config;
         setDraft({
           name: c.name,
           cushion: c.cushion ? String(c.cushion) : "",
           cushionCurrency: c.cushionCurrency,
           rules: c.rules.map((r) => ({ keywords: r.keywords.join(", "), reply: r.reply })),
+          engine: c.engine,
         });
       })
       .catch(() => live && setState("failed"));
@@ -283,7 +313,13 @@ export function BotRules() {
       method: "PUT",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: draft.name.trim(), cushion: Math.max(0, cushion), cushionCurrency: draft.cushionCurrency, rules }),
+      body: JSON.stringify({
+        name: draft.name.trim(),
+        cushion: Math.max(0, cushion),
+        cushionCurrency: draft.cushionCurrency,
+        rules,
+        engine: draft.engine,
+      }),
     }).catch(() => null);
     setState(res?.ok ? "saved" : "failed");
   }
@@ -296,6 +332,27 @@ export function BotRules() {
         {t("bot.rules.title")}
       </h2>
       <p className="mt-1 max-w-xl text-sm text-text-2">{t("bot.rules.body")}</p>
+
+      {/* Who answers: the free built-in rules, or the AI model (the owner's consent to send the rounded summary). */}
+      <div className="mt-6 rounded-2xl bg-surface-2 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm font-bold">{t("bot.rules.engine")}</span>
+          <Segmented
+            size="sm"
+            label={t("bot.rules.engine")}
+            value={draft.engine}
+            onChange={(v) => edit({ engine: v })}
+            options={[
+              { value: "rules", label: t("bot.rules.engineRules") },
+              { value: "ai", label: t("bot.rules.engineAi") },
+            ]}
+          />
+        </div>
+        <p className="mt-2 text-xs leading-relaxed text-text-2">
+          {t(draft.engine === "ai" ? "bot.rules.engineAiHint" : "bot.rules.engineRulesHint")}
+        </p>
+        {draft.engine === "ai" && !hasKey && <p className="mt-2 text-xs font-semibold text-coral">{t("bot.rules.noKey")}</p>}
+      </div>
 
       <div className="mt-6 grid gap-5 sm:grid-cols-2">
         <label className="block">

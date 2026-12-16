@@ -34,6 +34,12 @@ export const askSchema = z.object({
   question: z.string().trim().min(1).max(300),
   today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   currency: z.enum(["ALL", "EUR"]),
+  lang: z.enum(["en", "sq"]).default("en"),
+  /** Earlier turns of this chat, for the AI model: the person's questions and the model's own words only. */
+  history: z
+    .array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().trim().min(1).max(600) }))
+    .max(8)
+    .default([]),
 });
 
 /** The owner's assistant settings (limits match LIMITS in lib/ai/rules.ts). */
@@ -49,4 +55,5 @@ export const botConfigSchema = z.object({
       }),
     )
     .max(20),
+  engine: z.enum(["ai", "rules"]).default("rules"),
 });
