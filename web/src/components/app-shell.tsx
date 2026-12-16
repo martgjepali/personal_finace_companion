@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
+import { MessageCircle } from "lucide-react";
 import { NAV } from "./nav-items";
 
 function isActive(pathname: string, href: string) {
@@ -67,7 +68,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
       </aside>
 
-      <main className="min-w-0 pb-28 lg:pb-10">{children}</main>
+      <main className={`min-w-0 lg:pb-10 ${role === "admin" ? "pb-40" : "pb-28"}`}>{children}</main>
+
+      {/* The owner's shortcut to the assistant chat (members get it later, as a paid feature). */}
+      {role === "admin" && !pathname.startsWith("/assistant") && (
+        <Link
+          href="/assistant"
+          aria-label={t("nav.chatShortcut")}
+          title={t("nav.chatShortcut")}
+          className="fixed right-4 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+5.5rem)] z-40 grid size-13 place-items-center rounded-full bg-lime text-on-lime shadow-card ring-4 ring-bg transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-ink lg:right-8 lg:bottom-8 lg:size-14"
+        >
+          <MessageCircle className="size-6" strokeWidth={2} aria-hidden />
+        </Link>
+      )}
 
       {/* Phone tab bar */}
       <nav

@@ -3,7 +3,7 @@ export const resources = {
     translation: {
       nav: {
         map: "Home", income: "Income", expenses: "Expenses", subscriptions: "Subscriptions",
-        debts: "Debts", accounts: "Accounts", import: "Import CSV", trophies: "Trophy Room", settings: "Settings", admin: "Admin", assistant: "AI assistant",
+        debts: "Debts", accounts: "Accounts", import: "Import CSV", trophies: "Trophy Room", settings: "Settings", admin: "Admin", assistant: "AI assistant", chatShortcut: "Chat with your assistant (only you see this)",
         subsShort: "Subs", mapShort: "Home", incomeShort: "Income", expensesShort: "Expenses", main: "Main",
       },
       greeting: { morning: "Good morning", afternoon: "Good afternoon", evening: "Good evening" },
@@ -674,7 +674,7 @@ export const resources = {
     translation: {
       nav: {
         map: "Kreu", income: "Të ardhurat", expenses: "Shpenzimet", subscriptions: "Abonimet",
-        debts: "Borxhet", accounts: "Llogaritë", import: "Importo CSV", trophies: "Trofetë", settings: "Cilësimet", admin: "Admin", assistant: "Asistenti AI",
+        debts: "Borxhet", accounts: "Llogaritë", import: "Importo CSV", trophies: "Trofetë", settings: "Cilësimet", admin: "Admin", assistant: "Asistenti AI", chatShortcut: "Bisedo me asistentin (e sheh vetëm ti)",
         subsShort: "Abonime", mapShort: "Kreu", incomeShort: "Hyrje", expensesShort: "Dalje", main: "Kryesore",
       },
       greeting: { morning: "Mirëmëngjes", afternoon: "Mirëdita", evening: "Mirëmbrëma" },
