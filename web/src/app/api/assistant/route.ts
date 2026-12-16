@@ -9,7 +9,8 @@ export async function GET() {
   const { user, error } = await approvedUser();
   if (error) return error;
   const row = await db.user.findUnique({ where: { id: user.id }, select: { aiInterestAt: true } });
-  return ok({ enabled: aiEnabled(), interested: !!row?.aiInterestAt });
+  // The owner gets a free, rule-based preview while the paid AI version is being planned.
+  return ok({ enabled: aiEnabled(), interested: !!row?.aiInterestAt, preview: user.role === "admin" });
 }
 
 /** Join or leave the list for the AI assistant launch. */

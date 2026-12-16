@@ -11,23 +11,24 @@ datasource db {
 }
 
 model User {
-  id           String     @id @default(uuid()) @db.Uuid
+  id           String           @id @default(uuid()) @db.Uuid
   /// Lower-cased, trimmed.
-  email        String     @unique
+  email        String           @unique
   /// argon2id hash; the password itself is never stored or logged.
   passwordHash String
-  createdAt    DateTime   @default(now())
+  createdAt    DateTime         @default(now())
   /// AI features stay off until the person opts in (AI-ready hook; nothing reads it yet).
   aiConsentAt  DateTime?
   /// Asked to hear when the (paid) AI assistant launches.
   aiInterestAt DateTime?
   /// New accounts wait until an admin approves them; a disabled account can't sign in.
-  status       UserStatus @default(pending)
-  role         Role       @default(user)
+  status       UserStatus       @default(pending)
+  role         Role             @default(user)
   approvedAt   DateTime?
   lastLoginAt  DateTime?
   sessions     Session[]
   wallet       Wallet?
+  assistant    AssistantConfig?
 }
 
 enum UserStatus {
@@ -68,4 +69,14 @@ model RateLimit {
   key         String   @id
   count       Int
   windowStart DateTime
+}
+
+/// The owner's settings for the assistant preview: its name, a money cushion and custom rules.
+/// Holds free text, so it is encrypted like the wallet.
+model AssistantConfig {
+  userId    String   @id @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "v<key version>:<iv>:<tag>:<ciphertext>", all base64url.
+  data      String
+  updatedAt DateTime @updatedAt
 }

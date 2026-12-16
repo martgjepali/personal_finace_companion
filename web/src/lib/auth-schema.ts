@@ -28,3 +28,25 @@ export const userIdSchema = z.uuid();
 
 /** "Tell me when the AI assistant launches", on or off. */
 export const aiInterestSchema = z.object({ interested: z.boolean() });
+
+/** A question for the assistant preview, with the asker's own date and display currency. */
+export const askSchema = z.object({
+  question: z.string().trim().min(1).max(300),
+  today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  currency: z.enum(["ALL", "EUR"]),
+});
+
+/** The owner's assistant settings (limits match LIMITS in lib/ai/rules.ts). */
+export const botConfigSchema = z.object({
+  name: z.string().trim().min(1).max(24),
+  cushion: z.number().min(0).max(1e9),
+  cushionCurrency: z.enum(["ALL", "EUR"]),
+  rules: z
+    .array(
+      z.object({
+        keywords: z.array(z.string().trim().min(1).max(40)).min(1).max(8),
+        reply: z.string().trim().min(1).max(500),
+      }),
+    )
+    .max(20),
+});
