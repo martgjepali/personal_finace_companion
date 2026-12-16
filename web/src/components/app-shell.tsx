@@ -1,0 +1,87 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { motion } from "framer-motion";
+import { useTranslation } from "react-i18next";
+import { NAV } from "./nav-items";
+
+function isActive(pathname: string, href: string) {
+  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const { t } = useTranslation();
+
+  return (
+    <div className="lg:grid lg:grid-cols-[15rem_1fr]">
+      {/* Desktop rail */}
+      <aside className="sticky top-0 hidden h-dvh flex-col gap-8 px-4 py-7 lg:flex">
+        <Link href="/" className="flex items-center gap-2.5 px-3" aria-label={t("nav.map")}>
+          <span className="grid size-9 place-items-center rounded-xl bg-lime text-on-lime">
+            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M3 17c3-1 4-6 7-6s3 4 6 4 3-6 5-8" />
+              <circle cx="10" cy="11" r="1.4" fill="currentColor" />
+            </svg>
+          </span>
+          <span className="text-[0.95rem] font-bold leading-tight tracking-tight">Finance<br />Companion</span>
+        </Link>
+        <nav aria-label={t("nav.main")} className="flex flex-col gap-1">
+          {NAV.map((item) => {
+            const active = isActive(pathname, item.href);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={`relative flex h-11 items-center gap-3 rounded-full px-4 text-sm font-semibold transition-colors duration-150 ${
+                  active ? "text-on-lime" : "text-text-2 hover:bg-surface-2 hover:text-text"
+                }`}
+              >
+                {active && (
+                  <motion.span layoutId="rail-active" className="absolute inset-0 rounded-full bg-lime" aria-hidden />
+                )}
+                <Icon className="relative size-[1.15rem]" strokeWidth={1.9} aria-hidden />
+                <span className="relative">{t(`nav.${item.key}`)}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </aside>
+
+      <main className="min-w-0 pb-28 lg:pb-10">{children}</main>
+
+      {/* Phone tab bar */}
+      <nav
+        aria-label={t("nav.main")}
+        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 rounded-full border border-line bg-surface/90 p-1.5 shadow-card backdrop-blur-md lg:hidden"
+      >
+        <ul className="grid grid-cols-5">
+          {NAV.filter((n) => n.mobile).map((item) => {
+            const active = isActive(pathname, item.href);
+            const Icon = item.icon;
+            return (
+              <li key={item.href}>
+                <Link
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`relative flex h-14 flex-col items-center justify-center gap-0.5 rounded-full text-[0.68rem] font-semibold transition-colors duration-150 ${
+                    active ? "text-on-lime" : "text-text-2 active:text-text"
+                  }`}
+                >
+                  {active && (
+                    <motion.span layoutId="tab-active" className="absolute inset-0 rounded-full bg-lime" aria-hidden />
+                  )}
+                  <Icon className="relative size-5" strokeWidth={1.9} aria-hidden />
+                  <span className="relative max-w-full truncate px-1">{t(`nav.${item.shortKey ?? item.key}`)}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </div>
+  );
+}

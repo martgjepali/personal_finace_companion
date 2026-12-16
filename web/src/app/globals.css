@@ -1,0 +1,188 @@
+@import "tailwindcss";
+
+/* Dark is the scene the references set: a phone, checked in the evening.
+   The theme is chosen by data-theme on <html>, which a script in the layout
+   sets before first paint from the saved choice (System / Light / Dark). */
+:root {
+  color-scheme: light;
+
+  --bg: #f2f2ec;
+  --surface: #ffffff;
+  --surface-2: #ebece4;
+  --surface-3: #e0e1d8;
+  --line: #dfe0d6;
+  --text: #15160f;
+  --text-2: #52544a;
+  --text-3: #64665c;
+
+  --lime: #d2f45c;
+  --on-lime: #15160f;
+  --lime-ink: #4a6400;
+
+  --peri: #5b63d6;
+  --coral: #c8473a;
+  --mint: #2f8a4f;
+  --sky: #2b78ad;
+  --apricot: #8a4f00;
+
+  --tint: 14%;
+  --shadow: 0 1px 2px rgb(21 22 15 / 0.05), 0 8px 24px -12px rgb(21 22 15 / 0.12);
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0e0f0c;
+    --surface: #1a1b18;
+    --surface-2: #242521;
+    --surface-3: #2e2f2a;
+    --line: #2b2c27;
+    --text: #f2f3ec;
+    --text-2: #a7a99f;
+    --text-3: #8d8f85;
+
+    --lime-ink: #d2f45c;
+
+    --peri: #9ba1ff;
+    --coral: #ff8f80;
+    --mint: #74d495;
+    --sky: #8fcdf5;
+    --apricot: #ffbd70;
+
+    --tint: 18%;
+    --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -16px rgb(0 0 0 / 0.6);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-text-2: var(--text-2);
+  --color-text-3: var(--text-3);
+  --color-lime: var(--lime);
+  --color-on-lime: var(--on-lime);
+  --color-lime-ink: var(--lime-ink);
+  --color-peri: var(--peri);
+  --color-coral: var(--coral);
+  --color-mint: var(--mint);
+  --color-sky: var(--sky);
+  --color-apricot: var(--apricot);
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 1.5rem;
+  --shadow-card: var(--shadow);
+}
+
+html {
+  background: var(--bg);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 1, "cv11" 1;
+}
+
+::selection {
+  background: var(--lime);
+  color: var(--on-lime);
+}
+
+:focus-visible {
+  outline: 2px solid var(--lime-ink);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-color: var(--surface-3) transparent;
+  scrollbar-width: thin;
+}
+
+/* Hue utility: a tinted circle with an inked icon, the icon-first atom. */
+.hue-lime { --h: var(--lime-ink); }
+.hue-peri { --h: var(--peri); }
+.hue-coral { --h: var(--coral); }
+.hue-mint { --h: var(--mint); }
+.hue-sky { --h: var(--sky); }
+.hue-apricot { --h: var(--apricot); }
+.hue-neutral { --h: var(--text); }
+
+/* SVG markers: <g> paints no outline, so focus draws a ring of its own. */
+.marker { outline: none; }
+.marker .marker-ring { stroke: transparent; }
+.marker:focus-visible .marker-ring { stroke: var(--text); }
+
+.icon-dot {
+  background: color-mix(in oklab, var(--h) var(--tint), transparent);
+  color: var(--h);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Range slider: lime fill up to the thumb (set --fill inline), pill track. */
+.range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+}
+.range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--lime) var(--fill, 0%), var(--surface-3) var(--fill, 0%));
+}
+.range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--lime) var(--fill, 0%), var(--surface-3) var(--fill, 0%));
+}
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -9px;
+  border-radius: 999px;
+  background: var(--text);
+  border: 5px solid var(--lime);
+  transition: transform 150ms ease-out;
+}
+.range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--text);
+  border: 5px solid var(--lime);
+}
+.range:active::-webkit-slider-thumb { transform: scale(1.12); }
+.range:focus-visible { outline: none; }
+.range:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--lime-ink); outline-offset: 3px; }
+.range:focus-visible::-moz-range-thumb { outline: 2px solid var(--lime-ink); outline-offset: 3px; }
+
+/* Segmented switch: on paper the lime pill is too close to the track
+   (~1.1:1), so it gets a lime-ink edge (~5.6:1). On charcoal lime stands alone. */
+.seg-pill { box-shadow: inset 0 0 0 1.5px var(--lime-ink); }
+:root[data-theme="dark"] .seg-pill { box-shadow: none; }
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sheet-up {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
