@@ -95,3 +95,49 @@ describe("income", () => {
     expect(expectedThisMonth(l)).toEqual([]);
   });
 });
+
+describe("money now and this month", () => {
+  const wallet = (over: Partial<Ledger> = {}): Ledger =>
+    ({
+      today: "2026-12-15",
+      rates: [{ base: "EUR", quote: "ALL", rateMicros: 100_000_000, effectiveDate: "2026-12-01" }],
+      accounts: [acc({ balance: money(1_000_000, "ALL"), balanceDate: "2026-12-10" })],
+      debts: [],
+      trophies: { unlocked: {} },
+      flows: [
+        { id: "salary", kind: "income", label: "S", amount: money(500_000, "ALL"), recurrence: { kind: "monthly", dayOfMonth: 20, start: "2026-01-01" }, icon: "briefcase", hue: "lime" },
+        // Rent: paid on the 12th (after the count on the 10th) and on the 1st (before it).
+        { id: "rent", kind: "expense", label: "R", amount: money(300_000, "ALL"), recurrence: { kind: "monthly", dayOfMonth: 1, start: "2026-01-01" }, icon: "home", hue: "sky", paid: [{ date: "2026-12-01", on: "2026-12-01" }, { date: "2026-12-12", on: "2026-12-12" }] },
+        { id: "phone", kind: "expense", label: "P", amount: money(20_000, "ALL"), recurrence: { kind: "monthly", dayOfMonth: 25, start: "2026-01-01" }, icon: "phone", hue: "sky" },
+      ],
+      received: [{ id: "1", sourceId: null, date: "2026-12-14", amount: money(1_000, "EUR") }],
+      ...over,
+    }) as Ledger;
+
+  it("adds income received and takes off bills paid since the last count", async () => {
+    const { settle, totalCash } = await import("./ledger");
+    // 1,000,000 + 100,000 (1,000 EUR) − 300,000 (paid on the 12th; the 1st was before the count)
+    expect(totalCash(settle(wallet()), "ALL").minor).toBe(800_000);
+    expect(settle(wallet({ accounts: [] })).accounts).toEqual([]);
+  });
+
+  it("sums the month so far, what is still to come, and the month-end balance", async () => {
+    const { monthSummary, settle } = await import("./ledger");
+    const m = monthSummary(settle(wallet()), "ALL");
+    expect(m.cameIn.minor).toBe(100_000);
+    expect(m.wentOut.minor).toBe(600_000);
+    expect(m.stillIn.minor).toBe(500_000);
+    expect(m.stillOut.minor).toBe(20_000);
+    expect(m.endBalance.minor).toBe(800_000 + 500_000 - 20_000);
+    expect(m.monthEnd).toBe("2026-12-31");
+  });
+
+  it("doesn't count pay twice when it was logged a few days early", async () => {
+    const { upcoming } = await import("./ledger");
+    const early = wallet({ received: [{ id: "2", sourceId: "salary", date: "2026-12-15", amount: money(500_000, "ALL") }] });
+    expect(upcoming(early, 40, "ALL").filter((o) => o.flow.id === "salary").map((o) => o.date)).toEqual(["2027-01-20"]);
+    // Logged long before: still expected.
+    const old = wallet({ received: [{ id: "3", sourceId: "salary", date: "2026-12-01", amount: money(500_000, "ALL") }] });
+    expect(upcoming(old, 10, "ALL").filter((o) => o.flow.id === "salary")).toHaveLength(1);
+  });
+});

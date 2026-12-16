@@ -18,6 +18,7 @@ import {
   saveAccount,
   saveDebt,
   saveEntry,
+  markPaid,
   saveFlow,
   startOf,
   type Repeat,
@@ -76,7 +77,18 @@ const DEFAULTS: Record<EditableKind, { icon: string; hue: Hue; icons: readonly s
   subscription: { icon: "sparkles", hue: "peri", icons: SUBSCRIPTION_ICONS, repeats: ["monthly", "yearly", "weekly"] },
 };
 
-export function FlowEditor({ kind, flow, onClose }: { kind: EditableKind; flow?: Flow; onClose: () => void }) {
+export function FlowEditor({
+  kind,
+  flow,
+  onClose,
+  defaultRepeat,
+}: {
+  kind: EditableKind;
+  flow?: Flow;
+  onClose: () => void;
+  /** For a new entry: start on this repeat (the home screen's "Add expense" means money just spent). */
+  defaultRepeat?: Repeat;
+}) {
   const { t } = useTranslation();
   const { currency: prefCurrency } = usePrefs();
   const { ledger, update } = useLedger();
@@ -87,7 +99,7 @@ export function FlowEditor({ kind, flow, onClose }: { kind: EditableKind; flow?:
 
   const [name, setName] = useState(shownName);
   const amount = useAmount(flow?.amount, prefCurrency);
-  const [repeat, setRepeat] = useState<Repeat>(flow ? flow.recurrence.kind : d.repeats[0]);
+  const [repeat, setRepeat] = useState<Repeat>(flow ? flow.recurrence.kind : (defaultRepeat ?? d.repeats[0]));
   const [date, setDate] = useState(flow ? dueDateOf(flow.recurrence, today) : today);
   const [category, setCategory] = useState<NonNullable<Flow["category"]>>(flow?.category ?? "bills");
   const [budget, setBudget] = useState(!!flow?.budget);
@@ -124,7 +136,12 @@ export function FlowEditor({ kind, flow, onClose }: { kind: EditableKind; flow?:
       ...(kind === "expense" ? { category, budget: budget || undefined } : {}),
       ...(kind === "subscription" ? { cancelUrl: safeCancelUrl(cancelUrl.trim()) ?? undefined } : {}),
     };
-    update((l) => saveFlow(l, next), t(flow ? "edit.saved" : "edit.added", { name: name.trim() }));
+    // A new one-time expense dated today or earlier has already been spent: count it as paid on that day.
+    const spent = !flow && kind === "expense" && repeat === "once" && date <= today;
+    update(
+      (l) => (spent ? markPaid(saveFlow(l, next), next.id, date, date) : saveFlow(l, next)),
+      t(flow ? "edit.saved" : "edit.added", { name: name.trim() }),
+    );
     onClose();
   }
 

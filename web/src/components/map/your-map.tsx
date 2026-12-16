@@ -4,15 +4,24 @@ import { TROPHIES, unlockedCount } from "@/lib/trophies";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Languages, Scale, Settings, Trophy } from "lucide-react";
-import { ThemeButton } from "@/components/theme-button";
+import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Minus, Plus, Scale, Settings, Trophy } from "lucide-react";
+import { EntryEditor, FlowEditor } from "@/components/editor/editors";
 import { usePrefs } from "@/components/providers";
 import { useLabel, useLedger } from "@/components/ledger-store";
 import { SampleNote } from "@/components/sample-note";
 import { markPaid } from "@/lib/edit";
 import type { Ledger, Occurrence } from "@/lib/ledger";
-import { debtSummary, forecast, monthlySubscriptions, staleAccounts, totalCash } from "@/lib/ledger";
-import { convert, formatMoney, formatMoneyParts, localeTag, money } from "@/lib/money";
+import {
+  debtSummary,
+  forecast,
+  monthlySubscriptions,
+  monthSummary,
+  settle,
+  staleAccounts,
+  totalCash,
+  type MonthSummary,
+} from "@/lib/ledger";
+import { formatMoney, formatMoneyParts, money } from "@/lib/money";
 import { daysBetween } from "@/lib/recurrence";
 import { ForecastChart } from "./forecast-chart";
 import { IconDot } from "./icon-dot";
@@ -58,31 +67,26 @@ function useWelcomeBack(today: string) {
   return back;
 }
 
+type Editor = { type: "income"; sourceId?: string } | { type: "expense" } | null;
+
 function MapView({ base }: { base: Ledger }) {
   const { t } = useTranslation();
-  const { lang, setLang, currency, setCurrency } = usePrefs();
+  const { lang, currency, setCurrency } = usePrefs();
   const greeting = useGreeting();
   const welcomeBack = useWelcomeBack(base.today);
   const [range, setRange] = useState<30 | 90>(30);
   const [active, setActive] = useState<string[]>([]);
+  const [editor, setEditor] = useState<Editor>(null);
   const { update } = useLedger();
   const labelOf = useLabel();
 
-  // A bill marked paid after the main account was last counted has already
-  // left that account, so the map takes it off until the next check-in.
-  const ledger = useMemo<Ledger>(() => {
-    const [main, ...rest] = base.accounts;
-    if (!main) return base;
-    const spent = base.flows
-      .filter((f) => f.kind !== "income")
-      .flatMap((f) => (f.paid ?? []).filter((p) => p.on >= main.balanceDate && p.on <= base.today).map(() => f))
-      .reduce((acc, f) => acc + convert(f.amount, main.balance.currency, base.rates).minor, 0);
-    return spent ? { ...base, accounts: [{ ...main, balance: money(main.balance.minor - spent, main.balance.currency) }, ...rest] } : base;
-  }, [base]);
+  // What's there now: the last count plus everything logged since.
+  const ledger = useMemo<Ledger>(() => settle(base), [base]);
 
   const cash = totalCash(ledger, currency);
-  const next30 = forecast(ledger, 30, currency);
-  const view = range === 30 ? next30 : forecast(ledger, 90, currency);
+  const month = monthSummary(ledger, currency);
+  const view = forecast(ledger, range, currency);
+  const next30 = range === 30 ? view : forecast(ledger, 30, currency);
   const subs = monthlySubscriptions(ledger, currency);
   const debt = debtSummary(ledger, currency);
   const stale = staleAccounts(ledger);
@@ -93,11 +97,11 @@ function MapView({ base }: { base: Ledger }) {
     (o) => !o.flow.budget && (range === 30 || o.flow.kind === "income" || Math.abs(o.signed.minor) >= 1_000_000),
   );
 
-  const rate = ledger.rates[0];
   const pay = (o: Occurrence) =>
     update((l) => markPaid(l, o.flow.id, o.date), t("expenses.marked", { name: label(o.flow.label) }), { undo: true });
   const parts = formatMoneyParts(cash, lang);
   const lowestDate = fmtDay(view.lowest.date, lang, { weekday: "short", day: "numeric", month: "short" });
+  const monthName = fmtDay(ledger.today, lang, { month: "long" });
 
   const select = (keys: string[]) => {
     const same = keys.length === active.length && keys.every((k) => active.includes(k));
@@ -112,7 +116,10 @@ function MapView({ base }: { base: Ledger }) {
 
   return (
     <div className="mx-auto w-full max-w-[78rem] px-4 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-6 lg:px-8 lg:pt-8">
-      {/* Header */}
+      {editor?.type === "income" && <EntryEditor sourceId={editor.sourceId} onClose={() => setEditor(null)} />}
+      {editor?.type === "expense" && <FlowEditor kind="expense" defaultRepeat="once" onClose={() => setEditor(null)} />}
+
+      {/* Header: who and when; the only shortcuts are trophies and settings. */}
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-bold leading-tight tracking-[-0.03em] sm:text-3xl">{t(`greeting.${greeting}`)}</h1>
@@ -121,10 +128,10 @@ function MapView({ base }: { base: Ledger }) {
           </p>
           {welcomeBack && <p className="mt-1 text-sm font-semibold text-text">{t("welcomeBack")}</p>}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <Link
             href="/trophies"
-            className={`flex h-10 items-center gap-1 rounded-full bg-surface px-2.5 text-sm font-bold shadow-card sm:gap-1.5 sm:px-3 hover:bg-surface-2 ${press}`}
+            className={`flex h-10 items-center gap-1.5 rounded-full bg-surface px-3 text-sm font-bold shadow-card hover:bg-surface-2 ${press}`}
             aria-label={t("trophies", { unlocked: unlockedCount(ledger), total: TROPHIES.length })}
           >
             <Trophy className="size-4 text-apricot" strokeWidth={2} aria-hidden />
@@ -132,19 +139,9 @@ function MapView({ base }: { base: Ledger }) {
               {unlockedCount(ledger)}/{TROPHIES.length}
             </span>
           </Link>
-          <button
-            type="button"
-            onClick={() => setLang(lang === "en" ? "sq" : "en")}
-            className={`flex h-10 items-center gap-1 rounded-full bg-surface px-2.5 text-sm font-bold shadow-card sm:gap-1.5 sm:px-3 hover:bg-surface-2 ${press}`}
-            aria-label={`${t("lang.label")}: ${lang === "en" ? "Shqip" : "English"}`}
-          >
-            <Languages className="size-4 text-sky" strokeWidth={2} aria-hidden />
-            <span>{lang === "en" ? "SQ" : "EN"}</span>
-          </button>
-          <ThemeButton className={press} />
           <Link
             href="/settings"
-            className={`grid size-10 place-items-center rounded-full bg-surface shadow-card hover:bg-surface-2 ${press}`}
+            className={`grid size-10 place-items-center rounded-full bg-surface shadow-card hover:bg-surface-2 lg:hidden ${press}`}
             aria-label={t("nav.settings")}
           >
             <Settings className="size-[1.15rem] text-text-2" strokeWidth={2} aria-hidden />
@@ -155,27 +152,16 @@ function MapView({ base }: { base: Ledger }) {
       <SampleNote />
       {ledger.accounts.length === 0 && <GetStarted />}
 
+      {/* Phones: one column in reading order. Wide screens: the money on the left, what to act on at the right. */}
       <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1fr)_23rem] xl:gap-6">
-        <div className="grid min-w-0 content-start gap-4">
-          {/* Cash card */}
-          <section aria-labelledby="cash-title" className={`${card} p-5 sm:p-6`}>
-            <div className="flex items-center justify-between gap-3">
-              <h2 id="cash-title" className="text-sm font-semibold text-text-2">
-                {t("cash.title")}
-              </h2>
-              <Segmented
-                size="sm"
-                label={t("cash.currency")}
-                value={currency}
-                onChange={setCurrency}
-                options={[
-                  { value: "ALL", label: "ALL" },
-                  { value: "EUR", label: "EUR" },
-                ]}
-              />
-            </div>
+        <div className="contents xl:grid xl:min-w-0 xl:content-start xl:gap-4">
+          {/* 1. Money now, and the two things people do most */}
+          <section aria-labelledby="cash-title" className={`${card} order-1 p-5 sm:p-6`}>
+            <h2 id="cash-title" className="text-sm font-semibold text-text-2">
+              {t("home.cashTitle")}
+            </h2>
             <p className="num mt-2 flex items-baseline font-bold tracking-[-0.04em]" aria-live="polite">
-              <span className="text-[2.6rem] leading-none sm:text-5xl">
+              <span className={`text-[2.6rem] leading-none sm:text-5xl ${cash.minor < 0 ? "text-coral" : ""}`}>
                 {parts.sign}
                 {parts.prefix}
                 {parts.whole}
@@ -183,37 +169,90 @@ function MapView({ base }: { base: Ledger }) {
               {parts.fraction && <span className="text-2xl text-text-3 sm:text-3xl">{parts.fraction}</span>}
               {parts.suffix && <span className="ml-1.5 text-2xl text-text-3 sm:text-3xl">{parts.suffix}</span>}
             </p>
-            <Link href="/accounts" className="mt-2 inline-flex items-center gap-0.5 text-sm font-semibold text-text-2 hover:text-text">
-              {t("cash.accounts", { count: ledger.accounts.length })}
-              <ChevronRight className="size-4" aria-hidden />
-            </Link>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <Link href="/accounts" className="inline-flex items-center gap-0.5 text-sm font-semibold text-text-2 hover:text-text">
+                {t("home.inAccounts", { count: ledger.accounts.length })}
+                <ChevronRight className="size-4" aria-hidden />
+              </Link>
+              <span className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-text-3">{t("home.showIn")}</span>
+                <Segmented
+                  size="sm"
+                  label={t("home.showIn")}
+                  value={currency}
+                  onChange={setCurrency}
+                  options={[
+                    { value: "ALL", label: t("home.lek") },
+                    { value: "EUR", label: "EUR" },
+                  ]}
+                />
+              </span>
+            </div>
 
             <div className="mt-5 grid grid-cols-2 gap-2.5">
-              <FlowPill dir="in" label={t("cash.in")} sub={t("cash.next30")} amount={formatMoney(next30.moneyIn, lang, { signed: true })} />
-              <FlowPill
-                dir="out"
-                label={t("cash.out")}
-                sub={t("cash.next30")}
-                amount={formatMoney(money(-next30.moneyOut.minor, currency), lang)}
-              />
+              <button
+                type="button"
+                onClick={() => setEditor({ type: "income" })}
+                className={`flex h-14 items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-lime px-2 text-sm font-bold text-on-lime ${press}`}
+              >
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-on-lime/10" aria-hidden>
+                  <Plus className="size-4" strokeWidth={2.6} />
+                </span>
+                {t("home.addIncome")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditor({ type: "expense" })}
+                className={`flex h-14 items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-surface-2 px-2 text-sm font-bold hover:bg-surface-3 ${press}`}
+              >
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-peri text-surface" aria-hidden>
+                  <Minus className="size-4" strokeWidth={2.6} />
+                </span>
+                {t("home.addExpense")}
+              </button>
             </div>
-            <p className="num mt-3 text-xs font-medium text-text-3">
-              {t("cash.rate", {
-                rate: new Intl.NumberFormat(localeTag(lang), { minimumFractionDigits: 2 }).format(rate.rateMicros / 1_000_000),
-                date: fmtDay(rate.effectiveDate, lang),
-              })}
-            </p>
+            <p className="mt-3 text-xs font-medium text-text-3">{t("home.countedNote")}</p>
           </section>
 
-          {/* Forecast map: the signature */}
-          <section aria-labelledby="fc-title" className={`${card} overflow-hidden p-5 pb-3 sm:p-6 sm:pb-4`}>
+          {stale.map(({ account, age }) => (
+            <section
+              key={account.id}
+              className={`${card} hue-apricot order-2 flex items-start gap-3.5 p-4`}
+              aria-labelledby={`stale-${account.id}`}
+            >
+              <span className="icon-dot grid size-10 shrink-0 place-items-center rounded-full" aria-hidden>
+                <Scale className="size-[1.15rem]" strokeWidth={1.9} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 id={`stale-${account.id}`} className="text-sm font-bold leading-snug">
+                  {t("reconcile.title", { name: label(account.name), count: age })}
+                </h2>
+                <p className="mt-0.5 text-[0.8rem] leading-snug text-text-2">{t("reconcile.body")}</p>
+              </div>
+              <Link
+                href="/accounts"
+                className={`shrink-0 rounded-full bg-surface-2 px-3.5 py-2 text-xs font-bold hover:bg-surface-3 ${press}`}
+              >
+                {t("reconcile.action")}
+              </Link>
+            </section>
+          ))}
+
+          {/* 2. This month: what happened, what's left, where it lands */}
+          <MonthCard month={month} monthName={monthName} lang={lang} className="order-3" />
+
+          {/* 4. The longer view */}
+          <section aria-labelledby="fc-title" className={`${card} order-5 overflow-hidden p-5 pb-3 sm:p-6 sm:pb-4`}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 id="fc-title" className="text-base font-bold tracking-tight">
-                  {t("forecast.title")}
+                  {t("home.outlookTitle")}
                 </h2>
                 <p className="mt-1 text-sm text-text-2">
-                  {t("forecast.lowest")} <span className="num font-bold text-text">{formatMoney(view.lowest.balance, lang)}</span>{" "}
+                  {t("forecast.lowest")}{" "}
+                  <span className={`num font-bold ${view.lowest.balance.minor < 0 ? "text-coral" : "text-text"}`}>
+                    {formatMoney(view.lowest.balance, lang)}
+                  </span>{" "}
                   {t("forecast.lowestOn", { date: lowestDate })}
                 </p>
               </div>
@@ -248,116 +287,162 @@ function MapView({ base }: { base: Ledger }) {
             </div>
             <p className="mt-1 text-xs font-medium text-text-3">{t("forecast.markerHint")}</p>
           </section>
-
-          {/* Load tiles */}
-          <div className="grid grid-cols-2 gap-4">
-            <Link href="/debts" className={`${card} ${press} group flex flex-col p-5 hover:bg-surface-2`}>
-              <div className="flex items-center justify-between">
-                <IconDot icon="credit-card" hue="coral" size="sm" />
-                <ChevronRight className="size-4 text-text-3 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
-              </div>
-              <span className="mt-4 text-sm font-semibold text-text-2">{t("tiles.debt")}</span>
-              <span className="num mt-0.5 text-xl font-bold tracking-[-0.03em] sm:text-2xl">{formatMoney(debt.balance, lang)}</span>
-              <span className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-3" aria-hidden>
-                <span className="block h-full rounded-full bg-lime" style={{ width: `${debt.paidPct}%` }} />
-              </span>
-              <span className="mt-2 text-xs font-semibold text-text-2">
-                {t("tiles.debtPaid", { pct: debt.paidPct })} · {t("tiles.debtCount", { count: debt.count })}
-              </span>
-            </Link>
-            <Link href="/subscriptions" className={`${card} ${press} group flex flex-col p-5 hover:bg-surface-2`}>
-              <div className="flex items-center justify-between">
-                <IconDot icon="tv" hue="peri" size="sm" />
-                <ChevronRight className="size-4 text-text-3 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
-              </div>
-              <span className="mt-4 text-sm font-semibold text-text-2">{t("tiles.subs")}</span>
-              <span className="num mt-0.5 text-xl font-bold tracking-[-0.03em] sm:text-2xl">
-                {formatMoney(subs, lang)} <span className="text-sm font-semibold text-text-3">{t("tiles.perMonth")}</span>
-              </span>
-              <span className="mt-auto pt-3 text-xs font-semibold text-text-2">
-                {t("tiles.perYear", { amount: formatMoney(money(subs.minor * 12, currency), lang) })}
-              </span>
-            </Link>
-          </div>
         </div>
 
-        {/* Right column: act on it */}
-        <div className="grid min-w-0 content-start gap-4">
+        <div className="contents xl:grid xl:min-w-0 xl:content-start xl:gap-4">
+          {/* 3. What to deal with next */}
           <UpcomingList
+            className="order-4"
             items={timeline}
             today={ledger.today}
             lang={lang}
             active={active}
             onSelect={(k) => setActive((cur) => (cur.length === 1 && cur[0] === k ? [] : [k]))}
             onPaid={pay}
+            onReceived={(o) => setEditor({ type: "income", sourceId: o.flow.id })}
             labelOf={(o) => label(o.flow.label)}
           />
-          {stale.map(({ account, age }) => (
-            <section
-              key={account.id}
-              className={`${card} hue-apricot flex items-start gap-3.5 p-4`}
-              aria-labelledby={`stale-${account.id}`}
-            >
-              <span className="icon-dot grid size-10 shrink-0 place-items-center rounded-full" aria-hidden>
-                <Scale className="size-[1.15rem]" strokeWidth={1.9} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <h2 id={`stale-${account.id}`} className="text-sm font-bold leading-snug">
-                  {t("reconcile.title", { name: label(account.name), count: age })}
-                </h2>
-                <p className="mt-0.5 text-[0.8rem] leading-snug text-text-2">{t("reconcile.body")}</p>
-              </div>
-              <Link
-                href="/accounts"
-                className={`shrink-0 rounded-full bg-surface-2 px-3.5 py-2 text-xs font-bold hover:bg-surface-3 ${press}`}
-              >
-                {t("reconcile.action")}
+
+          {/* 5. Everything else being tracked */}
+          <section aria-labelledby="track-title" className="order-6">
+            <h2 id="track-title" className="sr-only">
+              {t("home.tracking")}
+            </h2>
+            <div className="grid grid-cols-2 gap-4">
+              <Link href="/debts" className={`${card} ${press} group flex flex-col p-5 hover:bg-surface-2`}>
+                <div className="flex items-center justify-between">
+                  <IconDot icon="credit-card" hue="coral" size="sm" />
+                  <ChevronRight className="size-4 text-text-3 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
+                </div>
+                <span className="mt-4 text-sm font-semibold text-text-2">{t("tiles.debt")}</span>
+                <span className="num mt-0.5 text-xl font-bold tracking-[-0.03em]">{formatMoney(debt.balance, lang)}</span>
+                <span className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-3" aria-hidden>
+                  <span className="block h-full rounded-full bg-lime" style={{ width: `${debt.paidPct}%` }} />
+                </span>
+                <span className="mt-2 text-xs font-semibold text-text-2">
+                  {t("tiles.debtPaid", { pct: debt.paidPct })} · {t("tiles.debtCount", { count: debt.count })}
+                </span>
               </Link>
-            </section>
-          ))}
+              <Link href="/subscriptions" className={`${card} ${press} group flex flex-col p-5 hover:bg-surface-2`}>
+                <div className="flex items-center justify-between">
+                  <IconDot icon="tv" hue="peri" size="sm" />
+                  <ChevronRight className="size-4 text-text-3 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
+                </div>
+                <span className="mt-4 text-sm font-semibold text-text-2">{t("tiles.subs")}</span>
+                <span className="num mt-0.5 text-xl font-bold tracking-[-0.03em]">
+                  {formatMoney(subs, lang)} <span className="text-sm font-semibold text-text-3">{t("tiles.perMonth")}</span>
+                </span>
+                <span className="mt-auto pt-3 text-xs font-semibold text-text-2">
+                  {t("tiles.perYear", { amount: formatMoney(money(subs.minor * 12, currency), lang) })}
+                </span>
+              </Link>
+            </div>
+          </section>
         </div>
       </div>
     </div>
   );
 }
 
-function FlowPill({ dir, label, sub, amount }: { dir: "in" | "out"; label: string; sub: string; amount: string }) {
-  const Icon = dir === "in" ? ArrowDownLeft : ArrowUpRight;
+function MonthCard({ month, monthName, lang, className }: { month: MonthSummary; monthName: string; lang: string; className: string }) {
+  const { t } = useTranslation();
+  const low = month.endBalance.minor < 0;
+  const nothingLeft = month.stillIn.minor === 0 && month.stillOut.minor === 0;
+  const title = t("home.monthTitle", { month: monthName });
   return (
-    <div
-      className={`${dir === "in" ? "hue-lime" : "hue-peri"} min-w-0 rounded-2xl p-3.5`}
-      style={{ background: "color-mix(in oklab, var(--h) var(--tint), var(--surface))" }}
-    >
-      <div className="flex items-center gap-2">
-        <span
-          className={`grid size-7 shrink-0 place-items-center rounded-full ${dir === "in" ? "bg-lime text-on-lime" : "bg-peri text-surface"}`}
-          aria-hidden
+    <section aria-labelledby="month-title" className={`${card} ${className} p-5 sm:p-6`}>
+      <h2 id="month-title" className="text-base font-bold tracking-tight first-letter:uppercase">
+        {title}
+      </h2>
+      <div className="mt-4 grid grid-cols-2 gap-2.5">
+        <Link
+          href="/income"
+          className={`hue-lime group rounded-2xl p-3.5 ${press}`}
+          style={{ background: "color-mix(in oklab, var(--h) var(--tint), var(--surface))" }}
         >
-          <Icon className="size-4" strokeWidth={2.3} />
-        </span>
-        <span className="text-xs font-bold">{label}</span>
+          <span className="flex items-center gap-2 text-xs font-bold">
+            <span className="grid size-7 place-items-center rounded-full bg-lime text-on-lime" aria-hidden>
+              <ArrowDownLeft className="size-4" strokeWidth={2.3} />
+            </span>
+            {t("home.cameIn")}
+            <ChevronRight
+              className="ml-auto size-4 text-text-3 transition-transform duration-150 group-hover:translate-x-0.5"
+              aria-hidden
+            />
+          </span>
+          <span className="num mt-2.5 block text-lg font-bold leading-tight tracking-[-0.03em] text-lime-ink">
+            {formatMoney(month.cameIn, lang, { signed: month.cameIn.minor > 0 })}
+          </span>
+        </Link>
+        <Link
+          href="/expenses"
+          className={`hue-peri group rounded-2xl p-3.5 ${press}`}
+          style={{ background: "color-mix(in oklab, var(--h) var(--tint), var(--surface))" }}
+        >
+          <span className="flex items-center gap-2 text-xs font-bold">
+            <span className="grid size-7 place-items-center rounded-full bg-peri text-surface" aria-hidden>
+              <ArrowUpRight className="size-4" strokeWidth={2.3} />
+            </span>
+            {t("home.wentOut")}
+            <ChevronRight
+              className="ml-auto size-4 text-text-3 transition-transform duration-150 group-hover:translate-x-0.5"
+              aria-hidden
+            />
+          </span>
+          <span className="num mt-2.5 block text-lg font-bold leading-tight tracking-[-0.03em]">
+            {formatMoney(money(-month.wentOut.minor, month.wentOut.currency), lang)}
+          </span>
+        </Link>
       </div>
-      <div className={`num mt-2.5 text-lg font-bold leading-tight tracking-[-0.03em] ${dir === "in" ? "text-lime-ink" : ""}`}>{amount}</div>
-      <div className="text-[0.7rem] font-medium text-text-2">{sub}</div>
-    </div>
+
+      <div className="mt-5 border-t border-line pt-4">
+        <h3 className="text-xs font-bold text-text-3">{t("home.stillTitle")}</h3>
+        {nothingLeft ? (
+          <p className="mt-1.5 text-sm text-text-2">{t("home.nothingLeft")}</p>
+        ) : (
+          <p className="num mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <span>
+              <span className="font-bold text-lime-ink">{formatMoney(month.stillIn, lang, { signed: true })}</span>{" "}
+              <span className="text-text-2">{t("home.stillIn")}</span>
+            </span>
+            <span>
+              <span className="font-bold">{formatMoney(money(-month.stillOut.minor, month.stillOut.currency), lang)}</span>{" "}
+              <span className="text-text-2">{t("home.stillOut")}</span>
+            </span>
+          </p>
+        )}
+        <p className="mt-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-2xl bg-surface-2 px-4 py-3">
+          <span className="text-sm font-semibold text-text-2">{t("home.monthEnd")}</span>
+          <span className={`num text-lg font-bold tracking-[-0.03em] ${low ? "text-coral" : ""}`}>
+            {formatMoney(month.endBalance, lang)}
+          </span>
+        </p>
+        {low && <p className="mt-2 text-xs font-semibold text-coral">{t("home.monthEndLow")}</p>}
+      </div>
+    </section>
   );
 }
 
 function UpcomingList({
+  className,
   items,
   today,
   lang,
   active,
   onSelect,
   onPaid,
+  onReceived,
   labelOf,
 }: {
+  className: string;
   items: Occurrence[];
   today: string;
   lang: string;
   active: string[];
   onSelect: (k: string) => void;
   onPaid: (o: Occurrence) => void;
+  /** Income due now: log it as received. */
+  onReceived: (o: Occurrence) => void;
   labelOf: (o: Occurrence) => string;
 }) {
   const { t } = useTranslation();
@@ -374,7 +459,7 @@ function UpcomingList({
   }
 
   return (
-    <section aria-labelledby="up-title" className={`${card} p-5 sm:p-6`}>
+    <section aria-labelledby="up-title" className={`${card} ${className} p-5 sm:p-6`}>
       <div className="flex items-baseline justify-between">
         <h2 id="up-title" className="text-base font-bold tracking-tight">
           {t("upcoming.title")}
@@ -420,15 +505,16 @@ function UpcomingList({
                           </span>
                         </button>
                       </div>
-                      {o.overdue && (
+                      {/* Due now (or late): settle it right here. */}
+                      {(o.overdue || o.date <= today) && (
                         <div className="flex justify-end gap-2 pb-1 pl-[3.25rem] pr-2 pt-1">
                           <button
                             type="button"
-                            onClick={() => onPaid(o)}
+                            onClick={() => (o.flow.kind === "income" ? onReceived(o) : onPaid(o))}
                             className={`flex h-9 items-center gap-1.5 rounded-full bg-lime px-4 text-xs font-bold text-on-lime ${press}`}
                           >
                             <Check className="size-3.5" strokeWidth={2.6} aria-hidden />
-                            {t("upcoming.markPaid")}
+                            {t(o.flow.kind === "income" ? "home.gotIt" : "upcoming.markPaid")}
                           </button>
                         </div>
                       )}

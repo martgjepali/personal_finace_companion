@@ -75,7 +75,8 @@ export function setPaused(ledger: Ledger, id: string, paused: boolean): Ledger {
   };
 }
 
-export function markPaid(ledger: Ledger, flowId: string, date: string): Ledger {
+/** Record a payment of the bill due on `date`, made on `on` (today unless said otherwise). */
+export function markPaid(ledger: Ledger, flowId: string, date: string, on: string = ledger.today): Ledger {
   return {
     ...ledger,
     flows: ledger.flows.map((f) =>
@@ -84,7 +85,7 @@ export function markPaid(ledger: Ledger, flowId: string, date: string): Ledger {
         : {
             ...f,
             overdue: f.overdue?.filter((d) => d !== date),
-            paid: [...(f.paid ?? []).filter((p) => p.date !== date), { date, on: ledger.today }],
+            paid: [...(f.paid ?? []).filter((p) => p.date !== date), { date, on }],
           },
     ),
   };

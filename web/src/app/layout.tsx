@@ -11,7 +11,7 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
-  title: "Your Map · Personal Finance Companion",
+  title: "Home · Personal Finance Companion",
   description: "A clear, icon-first map of your money.",
 };
 

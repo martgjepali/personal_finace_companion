@@ -97,6 +97,8 @@ export interface ForecastPoint {
 }
 
 export const STALE_AFTER_DAYS = 14;
+/** Income logged up to this many days before it was due counts as that payment. */
+const EARLY_DAYS = 6;
 
 function signedIn(flow: Flow, to: Currency, rates: ExchangeRate[]): Money {
   const m = convert(flow.amount, to, rates);
@@ -104,7 +106,11 @@ function signedIn(flow: Flow, to: Currency, rates: ExchangeRate[]): Money {
 }
 
 export function totalCash(ledger: Ledger, to: Currency): Money {
-  return sum(ledger.accounts.map((a) => a.balance), to, ledger.rates);
+  return sum(
+    ledger.accounts.map((a) => a.balance),
+    to,
+    ledger.rates,
+  );
 }
 
 export function upcoming(ledger: Ledger, days: number, to: Currency): Occurrence[] {
@@ -112,11 +118,19 @@ export function upcoming(ledger: Ledger, days: number, to: Currency): Occurrence
   const list: Occurrence[] = [];
   for (const flow of ledger.flows) {
     const done = new Set((flow.paid ?? []).map((p) => p.date));
+    // Pay logged a few days early stands for the payment it was: don't count it twice.
+    const early =
+      flow.kind === "income" ? ledger.received.filter((r) => r.sourceId === flow.id && r.date <= ledger.today).map((r) => r.date) : [];
     for (const date of flow.overdue ?? []) {
       list.push({ key: `${flow.id}:${date}`, flow, date, overdue: true, signed: signedIn(flow, to, ledger.rates) });
     }
     for (const date of occurrences(flow.recurrence, ledger.today, end)) {
       if (done.has(date)) continue; // paid early
+      const covered = early.findIndex((d) => d <= date && daysBetween(d, date) <= EARLY_DAYS);
+      if (covered >= 0) {
+        early.splice(covered, 1);
+        continue;
+      }
       list.push({ key: `${flow.id}:${date}`, flow, date, overdue: false, signed: signedIn(flow, to, ledger.rates) });
     }
   }
@@ -159,8 +173,16 @@ export function monthlySubscriptions(ledger: Ledger, to: Currency): Money {
 }
 
 export function debtSummary(ledger: Ledger, to: Currency) {
-  const balance = sum(ledger.debts.map((d) => d.currentBalance), to, ledger.rates);
-  const original = sum(ledger.debts.map((d) => d.originalPrincipal), to, ledger.rates);
+  const balance = sum(
+    ledger.debts.map((d) => d.currentBalance),
+    to,
+    ledger.rates,
+  );
+  const original = sum(
+    ledger.debts.map((d) => d.originalPrincipal),
+    to,
+    ledger.rates,
+  );
   const paidPct = original.minor > 0 ? Math.round((1 - balance.minor / original.minor) * 100) : 0;
   return { balance, paidPct, count: ledger.debts.length };
 }
@@ -202,7 +224,8 @@ export function checkIns(ledger: Ledger): CheckIn[] {
 /** Record a new balance: the old latest moves into history. Same day replaces. */
 export function recordCheckIn(account: Account, balance: Money, date: string): Account {
   if (balance.currency !== account.balance.currency) throw new Error("Check-in currency must match the account");
-  const history = account.balanceDate === date ? account.history : [{ date: account.balanceDate, balance: account.balance }, ...account.history];
+  const history =
+    account.balanceDate === date ? account.history : [{ date: account.balanceDate, balance: account.balance }, ...account.history];
   return { ...account, balance, balanceDate: date, history };
 }
 
@@ -211,7 +234,11 @@ export const monthOf = (day: string) => day.slice(0, 7);
 /** Received income per month, in one currency. Months are "YYYY-MM". */
 export function incomeByMonth(ledger: Ledger, months: string[], to: Currency): Money[] {
   return months.map((m) =>
-    sum(ledger.received.filter((r) => monthOf(r.date) === m).map((r) => r.amount), to, ledger.rates),
+    sum(
+      ledger.received.filter((r) => monthOf(r.date) === m).map((r) => r.amount),
+      to,
+      ledger.rates,
+    ),
   );
 }
 
@@ -242,4 +269,63 @@ function addMonthsTo(yyyyMm: string, n: number) {
   const [y, m] = yyyyMm.split("-").map(Number);
   const i = y * 12 + (m - 1) + n;
   return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
+}
+
+/**
+ * The money there is now: the last count of the main account, plus what was logged since then
+ * (income received in, bills paid out). Money isn't tied to an account, so the main one carries it
+ * until the next count.
+ */
+export function settle(ledger: Ledger): Ledger {
+  const [main, ...rest] = ledger.accounts;
+  if (!main) return ledger;
+  const to = main.balance.currency;
+  const since = (day: string) => day >= main.balanceDate && day <= ledger.today;
+  const received = ledger.received.filter((r) => since(r.date)).reduce((acc, r) => acc + convert(r.amount, to, ledger.rates).minor, 0);
+  const paid = ledger.flows
+    .filter((f) => f.kind !== "income")
+    .flatMap((f) => (f.paid ?? []).filter((p) => since(p.on)).map(() => convert(f.amount, to, ledger.rates).minor))
+    .reduce((acc, m) => acc + m, 0);
+  const delta = received - paid;
+  return delta ? { ...ledger, accounts: [{ ...main, balance: money(main.balance.minor + delta, to) }, ...rest] } : ledger;
+}
+
+export interface MonthSummary {
+  /** Income received this month, up to today. */
+  cameIn: Money;
+  /** Bills, subscriptions, debt payments and one-off spending paid this month. */
+  wentOut: Money;
+  /** Still expected from tomorrow (and today, if not logged yet) to the end of the month. */
+  stillIn: Money;
+  stillOut: Money;
+  /** The balance the month should end on, if everything goes as planned. */
+  endBalance: Money;
+  monthEnd: string;
+}
+
+/** This month at a glance: what already happened, what is still to come, and where it should end. */
+export function monthSummary(ledger: Ledger, to: Currency): MonthSummary {
+  const month = monthOf(ledger.today);
+  const monthEnd = addDays(`${addMonthsTo(month, 1)}-01`, -1);
+  const cameIn = sum(
+    ledger.received.filter((r) => monthOf(r.date) === month && r.date <= ledger.today).map((r) => r.amount),
+    to,
+    ledger.rates,
+  );
+  const wentOut = sum(
+    ledger.flows
+      .filter((f) => f.kind !== "income")
+      .flatMap((f) => (f.paid ?? []).filter((p) => monthOf(p.on) === month && p.on <= ledger.today).map(() => f.amount)),
+    to,
+    ledger.rates,
+  );
+  const rest = forecast(ledger, daysBetween(ledger.today, monthEnd), to);
+  return {
+    cameIn,
+    wentOut,
+    stillIn: rest.moneyIn,
+    stillOut: rest.moneyOut,
+    endBalance: money(rest.points.at(-1)!.balance, to),
+    monthEnd,
+  };
 }

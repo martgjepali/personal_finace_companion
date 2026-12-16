@@ -11,7 +11,8 @@ function sqFallback(d: Date, opts: Intl.DateTimeFormatOptions) {
   const day = d.getUTCDate();
   const month = opts.month === "long" ? SQ_MONTHS[d.getUTCMonth()] : SQ_MONTHS_SHORT[d.getUTCMonth()];
   const wd = opts.weekday === "long" ? SQ_DAYS[d.getUTCDay()] : opts.weekday ? SQ_DAYS_SHORT[d.getUTCDay()] : "";
-  return `${wd ? `${wd}, ` : ""}${day} ${month}${opts.year ? ` ${d.getUTCFullYear()}` : ""}`;
+  const dayPart = opts.day ? `${day} ` : "";
+  return `${wd ? `${wd}, ` : ""}${dayPart}${month}${opts.year ? ` ${d.getUTCFullYear()}` : ""}`;
 }
 
 export function fmtDay(day: string, lang: string, opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) {

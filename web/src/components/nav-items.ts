@@ -3,7 +3,7 @@ import {
   ArrowUpRight,
   FileUp,
   Landmark,
-  Map,
+  House,
   Repeat,
   Settings,
   ShieldCheck,
@@ -22,7 +22,7 @@ export interface NavItem {
 }
 
 export const NAV: NavItem[] = [
-  { href: "/", key: "map", shortKey: "mapShort", icon: Map, mobile: true },
+  { href: "/", key: "map", shortKey: "mapShort", icon: House, mobile: true },
   { href: "/income", key: "income", shortKey: "incomeShort", icon: ArrowDownLeft, mobile: true },
   { href: "/expenses", key: "expenses", shortKey: "expensesShort", icon: ArrowUpRight, mobile: true },
   { href: "/subscriptions", key: "subscriptions", shortKey: "subsShort", icon: Repeat, mobile: true },
