@@ -3,6 +3,7 @@ import { convert, money, sum } from "./money";
 import type { Recurrence } from "./recurrence";
 import { addDays, daysBetween, occurrences } from "./recurrence";
 import { activeSubscriptions, monthlyCost } from "./subscriptions";
+import type { Trophies } from "./trophies";
 
 export type Hue = "lime" | "peri" | "coral" | "mint" | "sky" | "apricot";
 
@@ -79,7 +80,7 @@ export interface Ledger {
   flows: Flow[];
   debts: Debt[];
   rates: ExchangeRate[];
-  achievements: { unlocked: number; total: number };
+  trophies: Trophies;
 }
 
 export interface Occurrence {

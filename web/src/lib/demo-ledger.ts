@@ -4,6 +4,7 @@ import type { Ledger } from "./ledger";
 import { money } from "./money";
 import { addDays, toDay } from "./recurrence";
 import { addMonths } from "./payoff";
+import { newlyEarned } from "./trophies";
 
 const L = (major: number) => money(Math.round(major * 100), "ALL");
 const E = (major: number) => money(Math.round(major * 100), "EUR");
@@ -20,7 +21,7 @@ export function demoLedger(now = new Date()): Ledger {
   const salaries = [108_000, 108_000, 110_000, 112_000, 112_000];
   const freelance: (number | null)[] = [300, null, 350, 280, 350];
 
-  return {
+  const ledger: Ledger = {
     today,
     received: [
       ...salaries.map((a, i) => ({ id: `rcv-sal-${i}`, sourceId: "salary", date: on(5 - i, 28), amount: L(a) })),
@@ -29,7 +30,8 @@ export function demoLedger(now = new Date()): Ledger {
       { id: "rcv-bike", sourceId: null, label: "demo.flow.bike", date: addDays(today, -12), amount: L(8_000) },
     ].sort((a, b) => (a.date < b.date ? 1 : -1)),
     rates: [{ base: "EUR", quote: "ALL", rateMicros: 97_400_000, effectiveDate: addDays(today, -3) }],
-    achievements: { unlocked: 3, total: 7 },
+    // Rainy Day: a savings goal the sample is part-way to.
+    trophies: { unlocked: {}, goal: E(2_000) },
     accounts: [
       {
         id: "acc-current", name: "demo.acc.current", type: "bank", balance: L(142_800), balanceDate: addDays(today, -2), icon: "landmark", hue: "sky",
@@ -77,4 +79,9 @@ export function demoLedger(now = new Date()): Ledger {
       { id: "family", kind: "debt", debtId: "debt-family", label: "demo.flow.familyLoan", amount: L(4_000), recurrence: { kind: "monthly", dayOfMonth: 5, start }, icon: "heart-handshake", hue: "peri" },
     ],
   };
+
+  // Whatever the sample already qualifies for shows as unlocked, spread over the past weeks.
+  const earned = newlyEarned(ledger);
+  const unlocked = Object.fromEntries(earned.map((code, i) => [code, addDays(today, -(earned.length - i) * 9)]));
+  return { ...ledger, trophies: { ...ledger.trophies, unlocked } };
 }

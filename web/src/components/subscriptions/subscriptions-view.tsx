@@ -5,6 +5,7 @@ import { useLabel, useLedger } from "@/components/ledger-store";
 import { AddButton, EditButton, SampleNote } from "@/components/sample-note";
 import { FlowEditor } from "@/components/editor/editors";
 import { saveFlow, setPaused } from "@/lib/edit";
+import { markReviewed } from "@/lib/trophies";
 import { useTranslation } from "react-i18next";
 import { Check, ExternalLink, Pause, Pencil, Play, Repeat } from "lucide-react";
 import { usePrefs } from "@/components/providers";
@@ -61,12 +62,12 @@ function Subscriptions({ ledger, onEdit }: { ledger: Ledger; onEdit: (f?: Flow) 
   const when = (days: number) => (days === 0 ? t("subs.today") : days === 1 ? t("subs.tomorrow") : t("subs.inDays", { count: days }));
 
   function toggleReview(f: Flow) {
-    setReviewed((s) => {
-      const next = new Set(s);
-      if (next.has(f.id)) next.delete(f.id);
-      else next.add(f.id);
-      return next;
-    });
+    const next = new Set(reviewed);
+    if (next.has(f.id)) next.delete(f.id);
+    else next.add(f.id);
+    setReviewed(next);
+    // Every active subscription checked in one go: note the day (this is what Renewal Radar looks for).
+    if (!reviewed.has(f.id) && active.every((a) => next.has(a.flow.id))) update(markReviewed);
   }
 
   function setIcon(f: Flow, icon: string) {

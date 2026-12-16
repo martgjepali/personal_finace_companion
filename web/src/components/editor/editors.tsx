@@ -26,6 +26,7 @@ import { ACCOUNT_ICONS, DEBT_ICONS, EXPENSE_ICONS, INCOME_ICONS, SUBSCRIPTION_IC
 import type { Account, Debt, Flow, FlowKind, Hue, IncomeEntry, Ledger } from "@/lib/ledger";
 import { formatMoney, MINOR_PER_MAJOR, parseAmount, type Currency, type Money } from "@/lib/money";
 import { safeCancelUrl } from "@/lib/subscriptions";
+import { setGoal } from "@/lib/trophies";
 import { CheckField, ChoiceField, LookField, MoneyField, SelectField, TextField } from "./fields";
 import { Sheet } from "./sheet";
 
@@ -540,6 +541,50 @@ export function DebtEditor({ debt, onClose }: { debt?: Debt; onClose: () => void
         options={Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))}
       />
       <LookField icons={DEBT_ICONS} icon={icon} hue={hue} onIcon={setIcon} onHue={setHue} />
+    </Sheet>
+  );
+}
+
+// ── Savings goal (Rainy Day trophy) ─────────────────────────────────────────
+
+export function GoalEditor({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  const { currency: prefCurrency, lang } = usePrefs();
+  const { ledger, update } = useLedger();
+  const goal = ledger!.trophies.goal;
+  const amount = useAmount(goal, prefCurrency);
+  const [tried, setTried] = useState(false);
+  const parsed = amount.parse();
+  const error = tried && !parsed ? t("edit.errAmount") : null;
+
+  function save() {
+    setTried(true);
+    if (!parsed) return;
+    update((l) => setGoal(l, parsed), t("trophy.goalSaved", { amount: formatMoney(parsed, lang) }));
+    onClose();
+  }
+  function remove() {
+    update((l) => setGoal(l, undefined), t("trophy.goalRemoved"), { undo: true });
+    onClose();
+  }
+
+  return (
+    <Sheet
+      title={t(goal ? "trophy.goalEdit" : "trophy.goalSet")}
+      onClose={onClose}
+      onSubmit={save}
+      onDelete={goal ? remove : undefined}
+      deleteLabel={t("trophy.goalDelete")}
+    >
+      <MoneyField
+        label={t("trophy.goalLabel")}
+        hint={t("trophy.goalHint")}
+        value={amount.text}
+        onChange={amount.setText}
+        currency={amount.currency}
+        onCurrency={amount.setCurrency}
+        error={error}
+      />
     </Sheet>
   );
 }

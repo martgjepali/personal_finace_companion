@@ -5,6 +5,7 @@
 import type { Account, Debt, Flow, Hue, IncomeEntry, Ledger, Snapshot } from "./ledger";
 import type { Currency, ExchangeRate, Money } from "./money";
 import type { Recurrence } from "./recurrence";
+import type { Trophies } from "./trophies";
 
 export const LEDGER_STORAGE_KEY = "pfc.ledger";
 export const STORE_VERSION = 1;
@@ -27,7 +28,7 @@ export function emptyLedger(today: string): Ledger {
     flows: [],
     debts: [],
     rates: [{ base: "EUR", quote: "ALL", rateMicros: 97_400_000, effectiveDate: today }],
-    achievements: { unlocked: 0, total: 7 },
+    trophies: { unlocked: {} },
   };
 }
 
@@ -60,10 +61,7 @@ export function deserialize(raw: string | null, today: string): { ledger: Ledger
       flows: list(d.flows, flow),
       debts: list(d.debts, debt),
       rates: rates.length ? rates : base.rates,
-      achievements:
-        isObj(d.achievements) && int(d.achievements.unlocked) && int(d.achievements.total)
-          ? { unlocked: d.achievements.unlocked as number, total: d.achievements.total as number }
-          : base.achievements,
+      trophies: trophies(d.trophies),
     },
   };
 }
@@ -197,4 +195,20 @@ function debt(v: unknown): Debt | null {
     icon: v.icon,
     hue: v.hue,
   };
+}
+
+/** Unlock days keyed by trophy code, plus the optional savings goal and review day. Older saves had none: start empty. */
+function trophies(v: unknown): Trophies {
+  const out: Trophies = { unlocked: {} };
+  if (!isObj(v)) return out;
+  if (isObj(v.unlocked)) {
+    for (const [code, when] of Object.entries(v.unlocked).slice(0, 50)) {
+      if (/^[a-zA-Z0-9]{1,40}$/.test(code) && day(when)) out.unlocked[code] = when;
+    }
+  }
+  if (isObj(v.goal) && int(v.goal.minor) && v.goal.minor > 0 && currency(v.goal.currency)) {
+    out.goal = { minor: v.goal.minor, currency: v.goal.currency };
+  }
+  if (day(v.reviewedAt)) out.reviewedAt = v.reviewedAt;
+  return out;
 }

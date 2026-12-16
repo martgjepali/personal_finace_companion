@@ -22,7 +22,3 @@ export const NAV: NavItem[] = [
   { href: "/trophies", key: "trophies", icon: Trophy },
   { href: "/settings", key: "settings", icon: Settings },
 ];
-
-// Sections with a screen of their own are left out of the placeholder route.
-const BUILT = new Set(["/", "/income", "/expenses", "/subscriptions", "/debts", "/accounts", "/import", "/settings"]);
-export const SECTION_SLUGS = NAV.filter((n) => !BUILT.has(n.href)).map((n) => n.href.slice(1));

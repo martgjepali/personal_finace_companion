@@ -1,5 +1,6 @@
 "use client";
 
+import { TROPHIES, unlockedCount } from "@/lib/trophies";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -36,10 +37,32 @@ function useGreeting() {
   return part;
 }
 
+/**
+ * After a week or more away: a kind "welcome back", never a broken streak.
+ * Only the day of the last visit is kept (localStorage "pfc.lastVisit").
+ */
+const LAST_VISIT_KEY = "pfc.lastVisit";
+const AWAY_DAYS = 7;
+function useWelcomeBack(today: string) {
+  const [back, setBack] = useState(false);
+  useEffect(() => {
+    try {
+      const last = localStorage.getItem(LAST_VISIT_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (last && /^\d{4}-\d{2}-\d{2}$/.test(last) && daysBetween(last, today) >= AWAY_DAYS) setBack(true);
+      localStorage.setItem(LAST_VISIT_KEY, today);
+    } catch {
+      // Storage blocked: skip the greeting.
+    }
+  }, [today]);
+  return back;
+}
+
 function MapView({ base }: { base: Ledger }) {
   const { t } = useTranslation();
   const { lang, setLang, currency, setCurrency } = usePrefs();
   const greeting = useGreeting();
+  const welcomeBack = useWelcomeBack(base.today);
   const [range, setRange] = useState<30 | 90>(30);
   const [active, setActive] = useState<string[]>([]);
   const { update } = useLedger();
@@ -96,16 +119,17 @@ function MapView({ base }: { base: Ledger }) {
           <p className="mt-0.5 text-sm font-semibold text-text-2">
             {fmtDay(ledger.today, lang, { weekday: "long", day: "numeric", month: "long" })}
           </p>
+          {welcomeBack && <p className="mt-1 text-sm font-semibold text-text">{t("welcomeBack")}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <Link
             href="/trophies"
             className={`flex h-10 items-center gap-1 rounded-full bg-surface px-2.5 text-sm font-bold shadow-card sm:gap-1.5 sm:px-3 hover:bg-surface-2 ${press}`}
-            aria-label={t("trophies", ledger.achievements)}
+            aria-label={t("trophies", { unlocked: unlockedCount(ledger), total: TROPHIES.length })}
           >
             <Trophy className="size-4 text-apricot" strokeWidth={2} aria-hidden />
             <span className="num">
-              {ledger.achievements.unlocked}/{ledger.achievements.total}
+              {unlockedCount(ledger)}/{TROPHIES.length}
             </span>
           </Link>
           <button

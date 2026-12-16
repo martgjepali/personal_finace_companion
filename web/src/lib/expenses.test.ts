@@ -9,7 +9,7 @@ const flow = (over: Partial<Flow>): Flow => ({
 });
 const ledger = (flows: Flow[]): Ledger =>
   ({
-    today: "2026-12-15", flows, received: [], accounts: [], debts: [], achievements: { unlocked: 0, total: 0 },
+    today: "2026-12-15", flows, received: [], accounts: [], debts: [], trophies: { unlocked: {} },
     rates: [{ base: "EUR", quote: "ALL", rateMicros: 100_000_000, effectiveDate: "2026-12-01" }],
   }) as Ledger;
 

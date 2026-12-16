@@ -2,7 +2,7 @@ import {
   Briefcase, Car, CarFront, Cloud, CreditCard, Droplets, Dumbbell, Home, Landmark,
   Music, PenTool, PiggyBank, ShoppingBasket, Stethoscope, Tv, Wallet, Wifi, Zap,
   CircleDollarSign, HeartHandshake, Repeat, Shield, Gamepad2, Newspaper, BookOpen, Smartphone,
-  Film, Headphones, Package, Languages, Globe, Sparkles, FileUp, Gift, GraduationCap, Plane, Utensils, Fuel, Bus, Shirt, PawPrint, Building2, Laptop, Coins, Banknote, Receipt, Baby, type LucideIcon,
+  Film, Headphones, Package, Languages, Globe, Sparkles, FileUp, Gift, GraduationCap, Plane, Utensils, Fuel, Bus, Shirt, PawPrint, Building2, Laptop, Coins, Banknote, Receipt, Baby, Map, ArrowDownLeft, Radar, Swords, CalendarCheck, BookCheck, Umbrella, type LucideIcon,
 } from "lucide-react";
 
 // Curated registry; the full 60+ icon picker extends this map.
@@ -54,6 +54,13 @@ const REGISTRY: Record<string, LucideIcon> = {
   banknote: Banknote,
   receipt: Receipt,
   baby: Baby,
+  map: Map,
+  "arrow-down-left": ArrowDownLeft,
+  radar: Radar,
+  swords: Swords,
+  "calendar-check": CalendarCheck,
+  "book-check": BookCheck,
+  umbrella: Umbrella,
 };
 
 export const INCOME_ICONS = ["briefcase", "pen-tool", "laptop", "building-2", "coins", "banknote", "gift", "landmark", "piggy-bank", "heart-handshake", "car", "sparkles"] as const;

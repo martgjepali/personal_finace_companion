@@ -7,7 +7,7 @@ const acc = (over: Partial<Account> = {}): Account => ({
   icon: "landmark", hue: "sky", history: [{ date: "2026-12-01", balance: money(12_500, "ALL") }], ...over,
 });
 const ledger = (accounts: Account[]): Ledger =>
-  ({ today: "2026-12-15", rates: [], received: [], accounts, debts: [], flows: [], achievements: { unlocked: 0, total: 0 } }) as Ledger;
+  ({ today: "2026-12-15", rates: [], received: [], accounts, debts: [], flows: [], trophies: { unlocked: {} } }) as Ledger;
 
 describe("checkIns", () => {
   it("lists every snapshot newest first with the change since the one before", () => {
@@ -64,7 +64,7 @@ describe("income", () => {
     ({
       today: "2026-12-15",
       rates: [{ base: "EUR", quote: "ALL", rateMicros: 100_000_000, effectiveDate: "2026-12-01" }],
-      accounts: [], debts: [], achievements: { unlocked: 0, total: 0 },
+      accounts: [], debts: [], trophies: { unlocked: {} },
       flows: [
         { id: "salary", kind: "income", label: "S", amount: money(100_000, "ALL"), recurrence: { kind: "monthly", dayOfMonth: 28, start: "2026-01-01" }, icon: "briefcase", hue: "lime" },
         { id: "gig", kind: "income", label: "G", amount: money(5_000, "EUR"), recurrence: { kind: "monthly", dayOfMonth: 10, start: "2026-01-01" }, icon: "pen-tool", hue: "mint" },
