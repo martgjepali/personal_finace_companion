@@ -5,6 +5,10 @@ import { useTranslation } from "react-i18next";
 import Link from "next/link";
 import {
   Bell,
+  BellRing,
+  Mail,
+  Send,
+  Smartphone,
   ChevronDown,
   Download,
   FileJson,
@@ -25,6 +29,7 @@ import { fmtDay } from "@/components/map/format";
 import { useLabel, useLedger } from "@/components/ledger-store";
 import { setRate } from "@/lib/edit";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth-schema";
+import { REMINDER_LEAD, type ReminderPrefs } from "@/lib/reminders";
 import { formatMoney, localeTag, money } from "@/lib/money";
 import type { ThemePref } from "@/lib/theme";
 import {
@@ -137,12 +142,8 @@ function Settings({ initial }: { initial: Local }) {
   const sample = `${formatMoney(money(123_456, "EUR"), lang)} · ${fmtDay(ledger.today, lang, { day: "numeric", month: "long", year: "numeric" })}`;
   const zoneLabel = (z: string) =>
     z === device ? t("settings.tzDevice", { city: zoneCity(z), offset: zoneOffset(z, now) }) : `${zoneCity(z)} (${zoneOffset(z, now)})`;
-  const toggles: { key: "bills" | "renewals" | "checkIn" | "weekly" }[] = [
-    { key: "bills" },
-    { key: "renewals" },
-    { key: "checkIn" },
-    { key: "weekly" },
-  ];
+  // Subscription renewals have their own block below (they can also come as notifications or email).
+  const toggles: { key: "bills" | "checkIn" | "weekly" }[] = [{ key: "bills" }, { key: "checkIn" }, { key: "weekly" }];
 
   return (
     <div className="mx-auto w-full max-w-[78rem] px-4 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-6 lg:px-8 lg:pt-8">
@@ -265,6 +266,7 @@ function Settings({ initial }: { initial: Local }) {
                   )}
                 </div>
               ))}
+              <RenewalReminders tz={tz} lang={lang} onAnnounce={setAnnounce} />
             </Section>
 
             {/* Whose wallet this is */}
@@ -838,5 +840,235 @@ function ChangePassword() {
         </div>
       </form>
     </Section>
+  );
+}
+
+type ReminderState = { prefs: ReminderPrefs; devices: number; push: { publicKey: string } | null; email: boolean };
+
+/** Web Push needs the key as bytes. */
+function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
+  const pad = "=".repeat((4 - (base64url.length % 4)) % 4);
+  const raw = atob((base64url + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  const bytes = new Uint8Array(new ArrayBuffer(raw.length));
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+/**
+ * Subscription renewal reminders, kept on the server so they can arrive when the app is closed:
+ * on/off, how early, notifications on this device, and email.
+ */
+function RenewalReminders({ tz, lang, onAnnounce }: { tz: string; lang: "en" | "sq"; onAnnounce: (m: string) => void }) {
+  const { t } = useTranslation();
+  const [state, setState] = useState<ReminderState | null>(null);
+  const [here, setHere] = useState<"unsupported" | "needsInstall" | "denied" | "off" | "on">("off");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ key: string; bad?: boolean } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const res = await fetch("/api/reminders", { credentials: "same-origin", cache: "no-store" }).catch(() => null);
+      const body = res?.ok ? ((await res.json()) as ReminderState) : null;
+      // Is this device already signed up?
+      let status: typeof here = "off";
+      const standalone = matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        status = ios && !standalone ? "needsInstall" : "unsupported";
+      } else if (Notification.permission === "denied") {
+        status = "denied";
+      } else {
+        const reg = await navigator.serviceWorker.getRegistration("/");
+        status = (await reg?.pushManager.getSubscription()) ? "on" : "off";
+      }
+      if (!live) return;
+      setState(body);
+      setHere(status);
+    })();
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function save(patch: Partial<ReminderPrefs>) {
+    if (!state) return null;
+    // The calendar day and the words follow this device's zone and language.
+    const prefs: ReminderPrefs = { ...state.prefs, ...patch, tz, lang };
+    setState({ ...state, prefs });
+    const res = await fetch("/api/reminders", {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(prefs),
+    }).catch(() => null);
+    if (!res?.ok) setNote({ key: "settings.remind.failed", bad: true });
+    return res?.ok ? prefs : null;
+  }
+
+  async function turnOnHere() {
+    if (!state?.push) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        setHere(permission === "denied" ? "denied" : "off");
+        return;
+      }
+      const reg =
+        (await navigator.serviceWorker.getRegistration("/")) ?? (await navigator.serviceWorker.register("/sw.js", { scope: "/" }));
+      await navigator.serviceWorker.ready;
+      const sub =
+        (await reg.pushManager.getSubscription()) ??
+        (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(state.push.publicKey) }));
+      const res = await fetch("/api/reminders/push", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sub.toJSON()),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      const { devices } = (await res.json()) as { devices: number };
+      const prefs = await save({ push: true });
+      if (prefs) setState((s) => (s ? { ...s, devices, prefs } : s));
+      setHere("on");
+      onAnnounce(t("settings.remind.pushOn"));
+    } catch {
+      setNote({ key: "settings.remind.failed", bad: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function turnOffHere() {
+    setBusy(true);
+    const reg = await navigator.serviceWorker.getRegistration("/");
+    const sub = await reg?.pushManager.getSubscription();
+    if (sub) {
+      const res = await fetch("/api/reminders/push", {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ endpoint: sub.endpoint }),
+      }).catch(() => null);
+      await sub.unsubscribe().catch(() => {});
+      if (res?.ok) {
+        const { devices } = (await res.json()) as { devices: number };
+        setState((s) => (s ? { ...s, devices } : s));
+        if (devices === 0) await save({ push: false });
+      }
+    }
+    setHere("off");
+    setBusy(false);
+    onAnnounce(t("settings.remind.pushOff"));
+  }
+
+  async function test() {
+    setBusy(true);
+    const res = await fetch("/api/reminders/test", { method: "POST", credentials: "same-origin" }).catch(() => null);
+    const sent = res?.ok ? ((await res.json()) as { sent: number }).sent : 0;
+    setNote(
+      sent > 0
+        ? { key: "settings.remind.testSent" }
+        : { key: res?.status === 429 ? "settings.remind.tooMany" : "settings.remind.testFailed", bad: true },
+    );
+    setBusy(false);
+  }
+
+  if (!state) return null;
+  const { prefs } = state;
+  const row = "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 pb-4 pl-[4.25rem] sm:px-6 sm:pl-[4.5rem]";
+  const chip = `inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[0.8rem] font-bold disabled:opacity-60 ${press}`;
+
+  return (
+    <div>
+      <Toggle
+        label={t("settings.renewals")}
+        hint={t("settings.renewalsHint")}
+        checked={prefs.renewals}
+        onChange={(v) => {
+          void save({ renewals: v });
+          onAnnounce(t(v ? "settings.on" : "settings.off", { name: t("settings.renewals") }));
+        }}
+      />
+      {prefs.renewals && (
+        <>
+          <div className={row}>
+            <span className="text-[0.8rem] font-semibold text-text-2">{t("settings.lead")}</span>
+            <Segmented
+              size="sm"
+              label={t("settings.lead")}
+              value={prefs.lead}
+              onChange={(v) => void save({ lead: v })}
+              options={REMINDER_LEAD.map((d) => ({ value: d, label: t("settings.leadOpt", { count: d }) }))}
+            />
+          </div>
+
+          {/* Notifications on this device */}
+          <div className={`${row} items-start`}>
+            <span className="flex min-w-0 flex-1 items-start gap-2">
+              <Smartphone className="mt-0.5 size-4 shrink-0 text-text-2" aria-hidden />
+              <span>
+                <span className="block text-[0.8rem] font-semibold">{t("settings.remind.push")}</span>
+                <span className="block text-xs leading-snug text-text-2">
+                  {!state.push ? t("settings.remind.pushUnavailable") : t(`settings.remind.here.${here}`, { count: state.devices })}
+                </span>
+              </span>
+            </span>
+            {state.push && here === "off" && (
+              <button type="button" disabled={busy} onClick={() => void turnOnHere()} className={`${chip} bg-lime text-on-lime`}>
+                <BellRing className="size-4" aria-hidden /> {t("settings.remind.turnOn")}
+              </button>
+            )}
+            {state.push && here === "on" && (
+              <span className="flex gap-1.5">
+                <button type="button" disabled={busy} onClick={() => void test()} className={`${chip} bg-surface-2 hover:bg-surface-3`}>
+                  <Send className="size-4" aria-hidden /> {t("settings.remind.test")}
+                </button>
+                <button type="button" disabled={busy} onClick={() => void turnOffHere()} className={`${chip} hover:bg-surface-2`}>
+                  {t("settings.remind.turnOff")}
+                </button>
+              </span>
+            )}
+          </div>
+
+          {/* Email */}
+          <div className={`${row} items-start`}>
+            <span className="flex min-w-0 flex-1 items-start gap-2">
+              <Mail className="mt-0.5 size-4 shrink-0 text-text-2" aria-hidden />
+              <span>
+                <span className="block text-[0.8rem] font-semibold">{t("settings.remind.email")}</span>
+                <span className="block text-xs leading-snug text-text-2">
+                  {t(state.email ? "settings.remind.emailHint" : "settings.remind.emailUnavailable")}
+                </span>
+              </span>
+            </span>
+            {state.email && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={prefs.email}
+                aria-label={t("settings.remind.email")}
+                onClick={() => void save({ email: !prefs.email })}
+                className={`relative h-8 w-[3.25rem] shrink-0 rounded-full transition-colors duration-200 ${prefs.email ? "bg-lime" : "bg-surface-3"}`}
+              >
+                <span
+                  className={`absolute top-1 left-1 size-6 rounded-full shadow-card transition-transform duration-200 ease-out motion-reduce:transition-none ${
+                    prefs.email ? "translate-x-5 bg-on-lime" : "bg-surface"
+                  }`}
+                  aria-hidden
+                />
+              </button>
+            )}
+          </div>
+          {note && (
+            <p role="status" className={`${row} pt-0 text-xs font-semibold ${note.bad ? "text-coral" : "text-mint"}`}>
+              {t(note.key)}
+            </p>
+          )}
+        </>
+      )}
+    </div>
   );
 }

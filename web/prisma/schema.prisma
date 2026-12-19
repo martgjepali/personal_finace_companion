@@ -11,26 +11,56 @@ datasource db {
 }
 
 model User {
-  id           String           @id @default(uuid()) @db.Uuid
+  id                 String             @id @default(uuid()) @db.Uuid
   /// Lower-cased, trimmed.
-  email        String           @unique
+  email              String             @unique
   /// argon2id hash; the password itself is never stored or logged.
-  passwordHash String
-  createdAt    DateTime         @default(now())
+  passwordHash       String
+  createdAt          DateTime           @default(now())
   /// AI features stay off until the person opts in (AI-ready hook; nothing reads it yet).
-  aiConsentAt  DateTime?
+  aiConsentAt        DateTime?
   /// Asked to hear when the (paid) AI assistant launches.
-  aiInterestAt DateTime?
+  aiInterestAt       DateTime?
   /// New accounts wait until an admin approves them; a disabled account can't sign in.
-  status       UserStatus       @default(pending)
-  role         Role             @default(user)
-  approvedAt   DateTime?
-  lastLoginAt  DateTime?
+  status             UserStatus         @default(pending)
+  role               Role               @default(user)
+  approvedAt         DateTime?
+  lastLoginAt        DateTime?
   /// Set when an admin resets the password: the person is asked to choose their own.
-  mustChangePassword Boolean @default(false)
-  sessions     Session[]
-  wallet       Wallet?
-  assistant    AssistantConfig?
+  mustChangePassword Boolean            @default(false)
+  /// Reminder choices (JSON: renewals, lead days, push, email). Null = defaults.
+  reminderPrefs      Json?
+  sessions           Session[]
+  wallet             Wallet?
+  assistant          AssistantConfig?
+  pushSubscriptions  PushSubscription[]
+  remindersSent      ReminderSent[]
+}
+
+/// A device that agreed to receive notifications. The push address and keys are encrypted.
+model PushSubscription {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// sha256 of the push endpoint, so the same device isn't stored twice.
+  endpointHash String   @unique
+  /// AES-256-GCM sealed JSON { endpoint, keys }.
+  data         String
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// One row per reminder already sent, so a renewal is never announced twice.
+model ReminderSent {
+  userId String   @db.Uuid
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// sha256 of subscription id + renewal date (no names or amounts).
+  key    String
+  sentAt DateTime @default(now())
+
+  @@id([userId, key])
+  @@index([sentAt])
 }
 
 enum UserStatus {
