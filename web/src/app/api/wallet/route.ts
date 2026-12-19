@@ -14,7 +14,7 @@ export async function GET() {
   if (error) return error;
   const userId = user.id;
   const wallet = await db.wallet.findUnique({ where: { userId } });
-  const who = { email: user.email, role: user.role };
+  const who = { email: user.email, role: user.role, mustChangePassword: user.mustChangePassword };
   if (!wallet) return ok({ ...who, version: null, data: null });
   try {
     return ok({ ...who, version: wallet.version, data: decrypt(wallet.data, userId) });

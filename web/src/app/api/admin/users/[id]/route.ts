@@ -1,10 +1,23 @@
+import { randomInt } from "node:crypto";
 import { adminActionSchema, userIdSchema } from "@/lib/auth-schema";
 import { db } from "@/server/db";
 import { log } from "@/server/log";
+import { hashPassword } from "@/server/password";
 import { fail, ok, readJson, sameOrigin } from "@/server/request";
 import { adminUser } from "@/server/session";
 
-/** Approve, disable or re-enable someone. Disabling signs them out everywhere at once. */
+// No look-alike characters (0/o, 1/l/i), so it's easy to read out or type from a message.
+const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
+/** A one-time password like "kx7p-m2qa-9tzr-h4wd" (about 98 bits). */
+function temporaryPassword(): string {
+  return Array.from({ length: 4 }, () => Array.from({ length: 4 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("")).join("-");
+}
+
+/**
+ * Approve, disable or re-enable someone, or reset their password. Disabling signs them out
+ * everywhere at once. A reset also signs them out, and returns a one-time password (shown once to
+ * the admin, never stored or logged) that they must replace after signing in.
+ */
 export async function PATCH(req: Request, ctx: RouteContext<"/api/admin/users/[id]">) {
   if (!sameOrigin(req)) return fail(403, "origin");
   const { user, error } = await adminUser();
@@ -18,6 +31,15 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/admin/users/[i
   if (!target) return fail(404, "notFound");
 
   const { action } = body;
+  if (action === "resetPassword") {
+    const temporary = temporaryPassword();
+    await db.$transaction([
+      db.user.update({ where: { id: id.data }, data: { passwordHash: await hashPassword(temporary), mustChangePassword: true } }),
+      db.session.deleteMany({ where: { userId: id.data } }),
+    ]);
+    log.info("admin.user.passwordReset");
+    return ok({ temporary });
+  }
   if (action === "disable") {
     await db.$transaction([
       db.user.update({ where: { id: id.data }, data: { status: "disabled" } }),

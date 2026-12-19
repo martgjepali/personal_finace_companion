@@ -17,5 +17,5 @@ export function proxy(req: NextRequest) {
 
 export const config = {
   // Pages only: not the API (it answers 401 itself), Next's own files, or static assets.
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|webp|ico|txt|xml|webmanifest)$).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|sw\\.js|offline\\.html|.*\\.(?:png|jpg|jpeg|svg|webp|ico|txt|xml|webmanifest)$).*)"],
 };

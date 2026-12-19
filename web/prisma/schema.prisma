@@ -26,6 +26,8 @@ model User {
   role         Role             @default(user)
   approvedAt   DateTime?
   lastLoginAt  DateTime?
+  /// Set when an admin resets the password: the person is asked to choose their own.
+  mustChangePassword Boolean @default(false)
   sessions     Session[]
   wallet       Wallet?
   assistant    AssistantConfig?

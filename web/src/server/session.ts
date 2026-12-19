@@ -30,7 +30,19 @@ export async function startSession(userId: string) {
   await setCookie(token, expiresAt);
 }
 
-export type Viewer = { id: string; email: string; role: "user" | "admin"; status: "pending" | "approved" | "disabled" };
+/** Signs someone out on every device except this one (after a password change). */
+export async function endOtherSessions(userId: string) {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  await db.session.deleteMany({ where: { userId, ...(token ? { id: { not: hashToken(token) } } : {}) } });
+}
+
+export type Viewer = {
+  id: string;
+  email: string;
+  role: "user" | "admin";
+  status: "pending" | "approved" | "disabled";
+  mustChangePassword: boolean;
+};
 
 /** The signed-in person (any status), or null. Extends a session that is past half its life. */
 export async function currentUser(): Promise<Viewer | null> {
@@ -38,7 +50,7 @@ export async function currentUser(): Promise<Viewer | null> {
   if (!token || token.length > 100) return null;
   const session = await db.session.findUnique({
     where: { id: hashToken(token) },
-    include: { user: { select: { id: true, email: true, role: true, status: true } } },
+    include: { user: { select: { id: true, email: true, role: true, status: true, mustChangePassword: true } } },
   });
   if (!session) return null;
   const now = Date.now();

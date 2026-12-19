@@ -4,7 +4,21 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, LoaderCircle, Lock, Search, ShieldCheck, Sparkles, Trash2, UserCheck, UserMinus, UserPlus, UserX } from "lucide-react";
+import {
+  Check,
+  Copy,
+  KeyRound,
+  LoaderCircle,
+  Lock,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+  UserX,
+} from "lucide-react";
 import { usePrefs } from "@/components/providers";
 import { Segmented } from "@/components/map/segmented";
 import { fmtDay } from "@/components/map/format";
@@ -25,10 +39,12 @@ interface Member {
   aiInterestAt: string | null;
   walletSavedAt: string | null;
 }
-type Action = "approve" | "disable" | "enable" | "remove";
+type Action = "approve" | "disable" | "enable" | "remove" | "reset";
 type Filter = "all" | Status;
 /** Actions that need a second look before they happen. */
-type Confirm = { member: Member; kind: "decline" | "remove" | "disable" };
+type Confirm = { member: Member; kind: "decline" | "remove" | "disable" | "reset" };
+/** A one-time password just issued, shown once. */
+type Issued = { email: string; temporary: string };
 
 const send = (path: string, method: string, body?: unknown) =>
   fetch(path, {
@@ -67,6 +83,7 @@ export function AdminView() {
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [issued, setIssued] = useState<Issued | null>(null);
   const [notice, setNotice] = useState<{ id: number; text: string; bad?: boolean } | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const noticeSeq = useRef(0);
@@ -104,8 +121,13 @@ export function AdminView() {
   async function act(member: Member, action: Action) {
     setBusy(member.id);
     const path = `/api/admin/users/${member.id}`;
-    const res = await (action === "remove" ? send(path, "DELETE") : send(path, "PATCH", { action })).catch(() => null);
-    if (res?.ok) {
+    const res = await (
+      action === "remove" ? send(path, "DELETE") : send(path, "PATCH", { action: action === "reset" ? "resetPassword" : action })
+    ).catch(() => null);
+    if (res?.ok && action === "reset") {
+      const body = (await res.json()) as { temporary: string };
+      setIssued({ email: member.email, temporary: body.temporary });
+    } else if (res?.ok) {
       // Show the change at once; the list is then re-read from the server.
       setMembers((list) =>
         action === "remove"
@@ -275,8 +297,11 @@ export function AdminView() {
                     busy={busy === m.id}
                     when={when}
                     onAction={(action) =>
-                      action === "remove" || action === "disable"
-                        ? setConfirm({ member: m, kind: action === "remove" ? (m.status === "pending" ? "decline" : "remove") : "disable" })
+                      action === "remove" || action === "disable" || action === "reset"
+                        ? setConfirm({
+                            member: m,
+                            kind: action === "remove" ? (m.status === "pending" ? "decline" : "remove") : action,
+                          })
                         : void act(m, action)
                     }
                   />
@@ -295,8 +320,9 @@ export function AdminView() {
       <ConfirmDialog
         confirm={confirm}
         onClose={() => setConfirm(null)}
-        onConfirm={(c) => void act(c.member, c.kind === "disable" ? "disable" : "remove")}
+        onConfirm={(c) => void act(c.member, c.kind === "disable" || c.kind === "reset" ? c.kind : "remove")}
       />
+      <IssuedDialog issued={issued} onClose={() => setIssued(null)} />
 
       <div aria-live="polite" className="pointer-events-none fixed inset-x-3 bottom-28 z-50 flex justify-center lg:bottom-8">
         <AnimatePresence>
@@ -391,6 +417,17 @@ function MemberRow({
                     <UserPlus className="size-4" aria-hidden /> {t("admin.enable")}
                   </button>
                 )}
+                {m.status !== "pending" && (
+                  <button
+                    type="button"
+                    onClick={() => onAction("reset")}
+                    aria-label={`${t("admin.resetPassword")}: ${m.email}`}
+                    title={t("admin.resetPassword")}
+                    className={`grid size-10 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text ${press}`}
+                  >
+                    <KeyRound className="size-4" aria-hidden />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onAction("remove")}
@@ -426,7 +463,8 @@ function ConfirmDialog({ confirm, onClose, onConfirm }: { confirm: Confirm | nul
   }, [confirm]);
 
   const kind = shown?.kind ?? "remove";
-  const destructive = kind !== "disable";
+  const destructive = kind === "remove" || kind === "decline";
+  const Icon = destructive ? Trash2 : kind === "reset" ? KeyRound : UserMinus;
 
   return (
     <dialog
@@ -449,7 +487,7 @@ function ConfirmDialog({ confirm, onClose, onConfirm }: { confirm: Confirm | nul
         }}
       >
         <span className={`${destructive ? "hue-coral" : "hue-neutral"} icon-dot grid size-11 place-items-center rounded-full`} aria-hidden>
-          {destructive ? <Trash2 className="size-5" strokeWidth={1.9} /> : <UserMinus className="size-5" strokeWidth={1.9} />}
+          <Icon className="size-5" strokeWidth={1.9} />
         </span>
         <h2 id={`${id}-t`} className="mt-4 text-lg font-bold tracking-[-0.02em]">
           {t(`admin.confirm.${kind}Title`)}
@@ -463,6 +501,64 @@ function ConfirmDialog({ confirm, onClose, onConfirm }: { confirm: Confirm | nul
           </button>
           <button type="submit" value="yes" className={`${ghost} px-4 ${destructive ? "bg-coral text-white" : "bg-text text-bg"}`}>
             {t(`admin.confirm.${kind}Cta`)}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+/** Shows a freshly issued one-time password once, with a copy button. Closing it forgets it. */
+function IssuedDialog({ issued, onClose }: { issued: Issued | null; onClose: () => void }) {
+  const { t } = useTranslation();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!issued) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCopied(false);
+    if (!dialog.current?.open) dialog.current?.showModal();
+  }, [issued]);
+
+  async function copy() {
+    if (!issued) return;
+    await navigator.clipboard.writeText(issued.temporary).catch(() => {});
+    setCopied(true);
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={`${id}-t`}
+      aria-describedby={`${id}-b`}
+      onClose={onClose}
+      className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-card bg-surface p-0 text-text shadow-card backdrop:bg-black/50"
+    >
+      <form method="dialog" className="p-6">
+        <span className="hue-lime icon-dot grid size-11 place-items-center rounded-full" aria-hidden>
+          <KeyRound className="size-5" strokeWidth={1.9} />
+        </span>
+        <h2 id={`${id}-t`} className="mt-4 text-lg font-bold tracking-[-0.02em]">
+          {t("admin.issued.title")}
+        </h2>
+        <p id={`${id}-b`} className="mt-1.5 break-words text-sm leading-snug text-text-2">
+          {t("admin.issued.body", { email: issued?.email ?? "" })}
+        </p>
+        <div className="mt-4 flex items-center gap-2 rounded-2xl bg-surface-2 p-2 pl-4">
+          <code className="min-w-0 flex-1 whitespace-nowrap font-mono text-sm font-bold sm:text-base" translate="no">
+            {issued?.temporary}
+          </code>
+          <button type="button" onClick={() => void copy()} className={`${ghost} shrink-0 bg-lime text-on-lime`}>
+            {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+            {t(copied ? "admin.issued.copied" : "admin.issued.copy")}
+          </button>
+        </div>
+        <p className="mt-3 text-xs font-medium leading-snug text-text-2">{t("admin.issued.note")}</p>
+        <div className="mt-6 flex justify-end">
+          <button type="submit" className={`${ghost} bg-text px-4 text-bg`}>
+            {t("admin.issued.done")}
           </button>
         </div>
       </form>

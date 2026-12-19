@@ -27,8 +27,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const stored = localStorage.getItem(LANG_STORAGE_KEY);
-    const initial: Lang =
-      stored === "sq" || stored === "en" ? stored : navigator.language.toLowerCase().startsWith("sq") ? "sq" : "en";
+    const initial: Lang = stored === "sq" || stored === "en" ? stored : navigator.language.toLowerCase().startsWith("sq") ? "sq" : "en";
     const storedCurrency = localStorage.getItem(CURRENCY_STORAGE_KEY);
     // Reading persisted preferences after mount keeps server and client markup identical.
     /* eslint-disable react-hooks/set-state-in-effect */
@@ -37,6 +36,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
     const storedTheme = localStorage.getItem(THEME_STORAGE_KEY);
     if (storedTheme === "light" || storedTheme === "dark") setThemeState(storedTheme);
     /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
+  // Installable app + offline page (see public/sw.js; it stores nothing private).
+  useEffect(() => {
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
   }, []);
 
   useEffect(() => {

@@ -13,6 +13,10 @@ const manrope = Manrope({
 export const metadata: Metadata = {
   title: "Home · Personal Finance Companion",
   description: "A clear, icon-first map of your money.",
+  applicationName: "Personal Finance Companion",
+  // Home-screen install on iPhone (Android and desktop use manifest.ts).
+  appleWebApp: { capable: true, title: "Finance", statusBarStyle: "default" },
+  icons: { apple: "/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {

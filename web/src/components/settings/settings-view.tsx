@@ -10,6 +10,8 @@ import {
   FileJson,
   FileSpreadsheet,
   Globe2,
+  KeyRound,
+  LoaderCircle,
   LogOut,
   Palette,
   ShieldCheck,
@@ -22,6 +24,7 @@ import { Segmented } from "@/components/map/segmented";
 import { fmtDay } from "@/components/map/format";
 import { useLabel, useLedger } from "@/components/ledger-store";
 import { setRate } from "@/lib/edit";
+import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth-schema";
 import { formatMoney, localeTag, money } from "@/lib/money";
 import type { ThemePref } from "@/lib/theme";
 import {
@@ -356,6 +359,9 @@ function Settings({ initial }: { initial: Local }) {
                 )}
               </div>
             </section>
+
+            {/* Password */}
+            <ChangePassword />
 
             {/* Delete */}
             <DeleteAccount onConfirm={() => void wipe()} />
@@ -696,5 +702,141 @@ function Skeleton() {
         ))}
       </div>
     </div>
+  );
+}
+
+/** Change your own password: current one, then the new one twice. Other devices are signed out. */
+function ChangePassword() {
+  const { t } = useTranslation();
+  const { mustChangePassword, passwordChanged } = useLedger();
+  const id = useId();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [show, setShow] = useState(false);
+  const [state, setState] = useState<"idle" | "saving" | "done" | "wrongPassword" | "samePassword" | "tooMany" | "failed">("idle");
+  // Settings loads after the page, so the browser can't jump to "#password" by itself.
+  useEffect(() => {
+    if (location.hash === "#password") document.getElementById("password")?.scrollIntoView({ block: "start" });
+  }, []);
+  const tooShort = next.length > 0 && next.length < PASSWORD_MIN;
+  const mismatch = again.length > 0 && again !== next;
+  const ready = current.length > 0 && next.length >= PASSWORD_MIN && again === next;
+  const field =
+    "mt-1.5 h-12 w-full rounded-2xl bg-surface-2 px-4 text-[0.95rem] outline-none focus-visible:ring-2 focus-visible:ring-lime-ink aria-invalid:ring-2 aria-invalid:ring-coral";
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!ready || state === "saving") return;
+    setState("saving");
+    const res = await fetch("/api/account/password", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ current, next }),
+    }).catch(() => null);
+    if (res?.ok) {
+      setCurrent("");
+      setNext("");
+      setAgain("");
+      setState("done");
+      passwordChanged();
+      return;
+    }
+    const code = res ? ((await res.json().catch(() => null)) as { error?: string } | null)?.error : null;
+    setState(code === "wrongPassword" || code === "samePassword" || code === "tooMany" ? code : "failed");
+  }
+
+  return (
+    <Section
+      id="password"
+      icon={<KeyRound />}
+      hue={mustChangePassword ? "apricot" : "peri"}
+      title={t("settings.password.title")}
+      hint={t(mustChangePassword ? "settings.password.hintTemporary" : "settings.password.hint")}
+    >
+      <form onSubmit={(e) => void save(e)} className="grid gap-4 px-5 pb-5 pt-2 sm:grid-cols-2 sm:px-6">
+        {/* Lets password managers save the new password against the right account. */}
+        <input type="text" name="username" autoComplete="username" value="" readOnly hidden />
+        <label className="block text-sm font-semibold sm:col-span-2" htmlFor={`${id}-c`}>
+          {t(mustChangePassword ? "settings.password.temporary" : "settings.password.current")}
+          <input
+            id={`${id}-c`}
+            type={show ? "text" : "password"}
+            autoComplete="current-password"
+            maxLength={PASSWORD_MAX}
+            value={current}
+            onChange={(e) => {
+              setCurrent(e.target.value);
+              if (state !== "saving") setState("idle");
+            }}
+            aria-invalid={state === "wrongPassword" || undefined}
+            className={field}
+          />
+        </label>
+        <label className="block text-sm font-semibold" htmlFor={`${id}-n`}>
+          {t("settings.password.new")}
+          <input
+            id={`${id}-n`}
+            type={show ? "text" : "password"}
+            autoComplete="new-password"
+            maxLength={PASSWORD_MAX}
+            value={next}
+            onChange={(e) => {
+              setNext(e.target.value);
+              if (state !== "saving") setState("idle");
+            }}
+            aria-invalid={tooShort || state === "samePassword" || undefined}
+            aria-describedby={`${id}-nh`}
+            className={field}
+          />
+          <span id={`${id}-nh`} className={`mt-1 block text-xs font-medium ${tooShort ? "text-coral" : "text-text-2"}`}>
+            {t("settings.password.rule", { count: PASSWORD_MIN })}
+          </span>
+        </label>
+        <label className="block text-sm font-semibold" htmlFor={`${id}-a`}>
+          {t("settings.password.again")}
+          <input
+            id={`${id}-a`}
+            type={show ? "text" : "password"}
+            autoComplete="new-password"
+            maxLength={PASSWORD_MAX}
+            value={again}
+            onChange={(e) => setAgain(e.target.value)}
+            aria-invalid={mismatch || undefined}
+            aria-describedby={mismatch ? `${id}-ae` : undefined}
+            className={field}
+          />
+          {mismatch && (
+            <span id={`${id}-ae`} className="mt-1 block text-xs font-medium text-coral">
+              {t("settings.password.mismatch")}
+            </span>
+          )}
+        </label>
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+          <button
+            type="submit"
+            disabled={!ready || state === "saving"}
+            className={`inline-flex h-11 items-center gap-2 rounded-full bg-lime px-5 text-sm font-bold text-on-lime disabled:opacity-50 ${press}`}
+          >
+            {state === "saving" ? (
+              <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden />
+            ) : (
+              <KeyRound className="size-4" aria-hidden />
+            )}
+            {t("settings.password.save")}
+          </button>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-text-2">
+            <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} className="size-4 accent-lime-ink" />
+            {t("settings.password.show")}
+          </label>
+          <p role="status" aria-live="polite" className={`text-sm font-semibold ${state === "done" ? "text-mint" : "text-coral"}`}>
+            {state === "done" && t("settings.password.done")}
+            {(state === "wrongPassword" || state === "samePassword" || state === "tooMany" || state === "failed") &&
+              t(`settings.password.${state}`)}
+          </p>
+        </div>
+      </form>
+    </Section>
   );
 }

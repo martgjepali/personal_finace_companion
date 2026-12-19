@@ -5,5 +5,5 @@ import { currentUser } from "@/server/session";
 export async function GET() {
   const user = await currentUser();
   if (!user || user.status === "disabled") return fail(401, "signedOut");
-  return ok({ email: user.email, role: user.role, status: user.status });
+  return ok({ email: user.email, role: user.role, status: user.status, mustChangePassword: user.mustChangePassword });
 }

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
-import { MessageCircle } from "lucide-react";
+import { KeyRound, MessageCircle } from "lucide-react";
 import { NAV } from "./nav-items";
 
 function isActive(pathname: string, href: string) {
@@ -15,7 +15,7 @@ function isActive(pathname: string, href: string) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { t } = useTranslation();
-  const { role } = useLedger();
+  const { role, mustChangePassword } = useLedger();
 
   // Sign-in pages stand alone, without the app's navigation.
   if (AUTH_PATHS.includes(pathname)) return <main id="main">{children}</main>;
@@ -68,7 +68,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
       </aside>
 
-      <main className={`min-w-0 lg:pb-10 ${role === "admin" ? "pb-40" : "pb-28"}`}>{children}</main>
+      <main className={`min-w-0 lg:pb-10 ${role === "admin" ? "pb-40" : "pb-28"}`}>
+        {/* After an admin reset: a calm, persistent reminder until they choose their own password. */}
+        {mustChangePassword && (
+          <div className="mx-auto w-full max-w-[60rem] px-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 lg:px-8 lg:pt-6">
+            <Link
+              href="/settings#password"
+              className="flex items-center gap-3 rounded-card bg-apricot/15 px-4 py-3 text-sm font-semibold text-text transition-colors hover:bg-apricot/25"
+            >
+              <KeyRound className="size-5 shrink-0 text-apricot" aria-hidden />
+              <span className="flex-1">{t("settings.password.reminder")}</span>
+              <span className="shrink-0 font-bold underline underline-offset-2">{t("settings.password.reminderCta")}</span>
+            </Link>
+          </div>
+        )}
+        {children}
+      </main>
 
       {/* The owner's shortcut to the assistant chat (members get it later, as a paid feature). */}
       {role === "admin" && !pathname.startsWith("/assistant") && (

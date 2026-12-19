@@ -23,7 +23,13 @@ export const walletPutSchema = z.object({
 });
 
 /** What an admin can do to someone else's account. */
-export const adminActionSchema = z.object({ action: z.enum(["approve", "disable", "enable"]) });
+export const adminActionSchema = z.object({ action: z.enum(["approve", "disable", "enable", "resetPassword"]) });
+
+/** Changing your own password: the current one proves it's you. */
+export const changePasswordSchema = z.object({
+  current: z.string().min(1).max(PASSWORD_MAX),
+  next: z.string().min(PASSWORD_MIN).max(PASSWORD_MAX),
+});
 export const userIdSchema = z.uuid();
 
 /** "Tell me when the AI assistant launches", on or off. */

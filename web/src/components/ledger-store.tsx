@@ -20,6 +20,10 @@ interface Store {
   email: string | null;
   /** "admin" can open the admin panel. */
   role: "user" | "admin" | null;
+  /** Signed in with a temporary password from an admin: asked to choose their own. */
+  mustChangePassword: boolean;
+  /** Call after the password was changed, to drop the reminder. */
+  passwordChanged: () => void;
   /** "saving" while a change is on its way to the server; "unsaved" if it couldn't get there yet. */
   sync: "idle" | "saving" | "unsaved";
   /**
@@ -98,6 +102,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<{ ledger: Ledger | null; source: Source }>({ ledger: null, source: "sample" });
   const [email, setEmail] = useState<string | null>(null);
   const [role, setRole] = useState<Store["role"]>(null);
+  const [mustChangePassword, setMustChangePassword] = useState(false);
+  const passwordChanged = useCallback(() => setMustChangePassword(false), []);
   const [sync, setSync] = useState<Store["sync"]>("idle");
   const [loadFailed, setLoadFailed] = useState(false);
   const [toast, setToast] = useState<{ id: number; message: string; undo?: Snap } | null>(null);
@@ -182,9 +188,16 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       const res = await api("/api/wallet");
       if (leaveIfLockedOut(res)) return;
       if (!res.ok) throw new Error(String(res.status));
-      const body = (await res.json()) as { email: string; role: Store["role"]; version: number | null; data: string | null };
+      const body = (await res.json()) as {
+        email: string;
+        role: Store["role"];
+        mustChangePassword?: boolean;
+        version: number | null;
+        data: string | null;
+      };
       setEmail(body.email);
       setRole(body.role);
+      setMustChangePassword(!!body.mustChangePassword);
       version.current = body.version;
       if (body.data !== null) return setState(parse(body.data));
 
@@ -285,7 +298,9 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <StoreContext.Provider value={{ ...state, email, role, sync, update, startFresh, loadSample, signOut, deleteAccount }}>
+    <StoreContext.Provider
+      value={{ ...state, email, role, mustChangePassword, passwordChanged, sync, update, startFresh, loadSample, signOut, deleteAccount }}
+    >
       {children}
       {loadFailed && (
         <div
