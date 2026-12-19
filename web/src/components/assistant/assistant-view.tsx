@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
+import { useRouter } from "next/navigation";
 import { Segmented } from "@/components/map/segmented";
 import { BotRules, OwnerChat } from "./owner-preview";
-import { Bell, BellOff, Calculator, Check, LoaderCircle, Lock, PieChart, Radar, Sparkles, TrendingDown } from "lucide-react";
+import { Bell, BellOff, Calculator, Check, LoaderCircle, Lock, PieChart, Radar, Sparkles, TrendingDown, X } from "lucide-react";
 
 const card = "rounded-card bg-surface shadow-card";
 const press = "transition-transform duration-150 ease-out active:scale-[0.97]";
@@ -23,6 +24,7 @@ type Tab = "chat" | "rules" | "members";
 /** The AI assistant: a future paid feature. Today this page explains it and lets people ask to be told when it launches. */
 export function AssistantView() {
   const { t } = useTranslation();
+  const router = useRouter();
   const [interest, setInterest] = useState<Interest>({ state: "loading" });
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -65,6 +67,16 @@ export function AssistantView() {
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="text-xl font-bold leading-tight tracking-[-0.03em] sm:text-3xl">{t("ai.title")}</h1>
         <span className="rounded-full bg-text px-2.5 py-1 text-[0.7rem] font-bold text-bg">{t("ai.badge")}</span>
+        {/* Back to where you came from (or Home when the chat was opened directly, e.g. in the installed app). */}
+        <button
+          type="button"
+          onClick={() => (window.history.length > 1 ? router.back() : router.push("/"))}
+          aria-label={t("ai.close")}
+          title={t("ai.close")}
+          className="ml-auto grid size-11 shrink-0 place-items-center rounded-full bg-surface text-text-2 shadow-card transition-transform duration-150 hover:text-text active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-ink"
+        >
+          <X className="size-5" strokeWidth={2} aria-hidden />
+        </button>
       </header>
 
       {/* The owner gets a free, rule-based preview; members see what's coming. */}

@@ -113,6 +113,7 @@ export const resources = {
         },
       },
       ai: {
+        close: "Close",
         title: "AI assistant",
         badge: "Premium · Coming soon",
         heroTitle: "Your money, worked out as you go",
@@ -817,6 +818,7 @@ export const resources = {
         },
       },
       ai: {
+        close: "Mbyll",
         title: "Asistenti AI",
         badge: "Premium · Së shpejti",
         heroTitle: "Paratë e tua, të llogaritura ndërkohë",
