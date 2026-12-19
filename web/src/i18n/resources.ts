@@ -25,6 +25,7 @@ export const resources = {
         failed: "I couldn't reach your wallet. Try again.",
         slow: "Too many questions at once. Wait a minute.",
         tryAsking: "Try asking",
+        useAi: "Use Claude Haiku",
         engineAi: "Answering with Claude Haiku", engineRules: "Answering with built-in rules",
         notice: {
           noKey: "AI is on, but no API key is set yet.",
@@ -730,6 +731,7 @@ export const resources = {
         failed: "Nuk arrita te portofoli yt. Provo sërish.",
         slow: "Shumë pyetje njëherësh. Prit një minutë.",
         tryAsking: "Provo të pyesësh",
+        useAi: "Përdor Claude Haiku",
         engineAi: "Përgjigjet Claude Haiku", engineRules: "Përgjigjen rregullat e gatshme",
         notice: {
           noKey: "AI është ndezur, por ende nuk ka çelës API.",

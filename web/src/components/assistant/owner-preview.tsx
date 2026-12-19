@@ -31,6 +31,8 @@ export function OwnerChat() {
   const { currency, lang } = usePrefs();
   const { ledger } = useLedger();
   const [engine, setEngine] = useState<"ai" | "rules" | null>(null);
+  const [aiReady, setAiReady] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   // What the AI model may see of this chat: your questions and its own words, never the app's figures.
   const history = useRef<{ role: "user" | "assistant"; text: string }[]>([]);
@@ -44,6 +46,30 @@ export function OwnerChat() {
   // The asker's own date (their time zone), so "today" matches what the rest of the app shows.
   const today = ledger?.today ?? new Date().toISOString().slice(0, 10);
 
+  // Saves "AI · Claude Haiku" as the answering engine (the server records the consent).
+  async function switchToAi() {
+    setSwitching(true);
+    const current = await fetch("/api/assistant/config", { credentials: "same-origin", cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<{ config: BotConfig }>) : null))
+      .catch(() => null);
+    const res = current
+      ? await fetch("/api/assistant/config", {
+          method: "PUT",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...current.config, engine: "ai" }),
+        }).catch(() => null)
+      : null;
+    if (res?.ok) {
+      setEngine("ai");
+      setNotice(null);
+    } else {
+      setNotice("aiDown");
+    }
+    setSwitching(false);
+    input.current?.focus();
+  }
+
   async function ask(question: string, show = true) {
     const id = ++seq.current;
     if (show) setMsgs((m) => [...m, { id, from: "me", text: question }]);
@@ -56,9 +82,17 @@ export function OwnerChat() {
     }).catch(() => null);
     const reply = ++seq.current;
     if (res?.ok) {
-      const body = (await res.json()) as { reply: Reply; sample: boolean; engine: "ai" | "rules"; notice?: Notice; memo?: string };
+      const body = (await res.json()) as {
+        reply: Reply;
+        sample: boolean;
+        engine: "ai" | "rules";
+        notice?: Notice;
+        memo?: string;
+        aiReady?: boolean;
+      };
       setSample(body.sample);
       setEngine(body.engine);
+      setAiReady(!!body.aiReady);
       setNotice(body.notice ?? null);
       if (show) {
         history.current.push({ role: "user", text: question.slice(0, 600) });
@@ -109,6 +143,18 @@ export function OwnerChat() {
           </span>
         )}
         {notice && <span className="text-coral">{t(`bot.notice.${notice}`)}</span>}
+        {/* One tap to answer with Claude instead of keywords (the same choice as in Rules; it counts as consent). */}
+        {engine === "rules" && aiReady && (
+          <button
+            type="button"
+            disabled={switching}
+            onClick={() => void switchToAi()}
+            className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-full bg-lime px-3 text-xs font-bold text-on-lime transition-transform duration-150 active:scale-95 disabled:opacity-60"
+          >
+            <Sparkles className="size-3.5" aria-hidden />
+            {t("bot.useAi")}
+          </button>
+        )}
         {sample && <span>{t("bot.sample")}</span>}
       </div>
 

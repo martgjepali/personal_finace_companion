@@ -29,7 +29,8 @@ export async function POST(req: Request) {
       loadLedger(user.id, body.today),
       db.user.findUnique({ where: { id: user.id }, select: { aiConsentAt: true } }),
     ]);
-    const base = { sample, name: config.name };
+    // aiReady: a key is set, so the chat can offer to switch to the AI in one tap.
+    const base = { sample, name: config.name, aiReady: hasModelKey() };
     const wantsAi = config.engine === "ai" && !!me?.aiConsentAt;
     // The opening check is always the built-in rules (no model call), but says who will answer.
     if (body.question === "__hello") {
